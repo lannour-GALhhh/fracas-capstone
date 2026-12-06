@@ -18,8 +18,13 @@ interface Props {
     focusedBarangayId: number | null
 }
 
-const Pin = ({ tone }: { tone: 'active' | 'inactive' }) => {
-    const color = tone === 'inactive' ? 'bg-slate-400 opacity-60 grayscale' : 'bg-emerald-600'
+const Pin = ({ tone, primary }: { tone: 'active' | 'inactive'; primary: boolean }) => {
+    const color =
+        tone === 'inactive'
+            ? 'bg-slate-400 opacity-60 grayscale'
+            : primary
+              ? 'bg-emerald-600'
+              : 'bg-emerald-300'
     return (
         <div
             className={`flex size-7 items-center justify-center rounded-full border-2 border-white shadow-lg ${color}`}
@@ -47,13 +52,22 @@ const ReadOnlyDetails = ({ p }: { p: EvacuationProperties }) => {
             <span className='text-[15px] font-semibold tracking-wide uppercase'>{p.name}</span>
             <span
                 className={`flex size-7 shrink-0 items-center justify-center rounded-md ${
-                    p.is_active ? 'bg-emerald-600/10 text-emerald-600' : 'bg-slate-400/15 text-slate-500'
+                    !p.is_active
+                        ? 'bg-slate-400/15 text-slate-500'
+                        : p.is_primary
+                          ? 'bg-emerald-600/10 text-emerald-600'
+                          : 'bg-emerald-300/20 text-emerald-400'
                 }`}
                 title={p.is_active ? 'Active' : 'Inactive'}
             >
                 <Tent className='size-4' />
             </span>
         </div>
+        {!p.is_primary && (
+            <Badge variant='outline' className='w-fit'>
+                Secondary
+            </Badge>
+        )}
         {!p.is_active && (
             <Badge variant='secondary' className='w-fit'>
                 Inactive
@@ -161,7 +175,7 @@ const EvacuationLayer = ({ visible, focusedBarangayId }: Props) => {
                 return (
                     <MapMarker key={p.id} longitude={lng} latitude={lat} draggable={false}>
                         <MarkerContent>
-                            <Pin tone={p.is_active ? 'active' : 'inactive'} />
+                            <Pin tone={p.is_active ? 'active' : 'inactive'} primary={p.is_primary} />
                         </MarkerContent>
                         <MarkerPopup className='max-w-none'>
                             <ReadOnlyDetails p={p} />

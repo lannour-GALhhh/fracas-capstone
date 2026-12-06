@@ -76,6 +76,7 @@ const FOCUS_ZOOM = 14
 /** No barangay matches this id, so the "selected" outline hides when unset. */
 const NO_SELECTION = -1
 const REFUGE_COLOR = '#059669' // emerald — matches the web evacuation pin
+const REFUGE_COLOR_LIGHT = '#6ee7b7' // lighter emerald for non-primary centers
 
 /**
  * The flood choropleth. Barangays are filled by their joined risk category
@@ -250,9 +251,19 @@ export function RiskMap({
 
                 {centers?.features.map((f) => (
                     <Marker key={f.properties.id} lngLat={f.geometry.coordinates as [number, number]} anchor="center">
-                        <View style={styles.evacPin}>
+                        <View
+                            style={[
+                                styles.evacPin,
+                                f.properties.is_primary === false && { backgroundColor: REFUGE_COLOR_LIGHT },
+                            ]}
+                        >
                             <View style={styles.tentRoof} />
-                            <View style={styles.tentDoor} />
+                            <View
+                                style={[
+                                    styles.tentDoor,
+                                    f.properties.is_primary === false && { borderBottomColor: REFUGE_COLOR_LIGHT },
+                                ]}
+                            />
                         </View>
                     </Marker>
                 ))}

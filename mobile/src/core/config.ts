@@ -7,7 +7,7 @@
  */
 const trim = (url: string): string => url.replace(/\/+$/, '')
 
-const SERVER_URL = 'https://fracas-capstone.eastasia.cloudapp.azure.com'
+const SERVER_URL = 'https://fracas-capstone.duckdns.org'
 
 export const API_BASE_URL = trim(SERVER_URL)
 

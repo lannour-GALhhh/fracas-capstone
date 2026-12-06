@@ -153,6 +153,8 @@ export interface EvacuationCenterProperties {
     /** Auto-evacuation geofence radius (m); absent in older/offline data. */
     radius_m?: number
     contact: string
+    /** Primary centers render in full color; absent in older data means primary. */
+    is_primary?: boolean
     barangay: number | null
     barangay_name: string | null
 }

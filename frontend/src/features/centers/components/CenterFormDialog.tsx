@@ -37,6 +37,7 @@ const emptyForm = {
     radius_m: '200',
     contacts: [{ label: '', phone: '' }] as EvacuationContact[],
     isActive: true,
+    isPrimary: true,
 }
 
 type FormState = typeof emptyForm
@@ -56,6 +57,7 @@ const toForm = (center?: EvacFeature): FormState => {
             ? p.contacts.map(({ label, phone }) => ({ label, phone }))
             : emptyForm.contacts,
         isActive: p.is_active,
+        isPrimary: p.is_primary ?? true,
     }
 }
 
@@ -124,6 +126,7 @@ const CenterFormDialog = ({
                 .map((c) => ({ label: c.label.trim(), phone: c.phone.trim() }))
                 .filter((c) => c.phone !== ''),
             is_active: form.isActive,
+            is_primary: form.isPrimary,
         }
         save.mutate(
             {
@@ -289,6 +292,22 @@ const CenterFormDialog = ({
                             id='ec-active'
                             checked={form.isActive}
                             onCheckedChange={(v) => setForm((prev) => ({ ...prev, isActive: v }))}
+                        />
+                    </div>
+
+                    <div className='flex items-center justify-between gap-4 rounded-md border p-3'>
+                        <div>
+                            <label htmlFor='ec-primary' className='text-sm font-medium'>
+                                Primary evacuation center
+                            </label>
+                            <p className='text-xs text-black/50'>
+                                Non-primary centers are shown in a lighter color on the map.
+                            </p>
+                        </div>
+                        <Switch
+                            id='ec-primary'
+                            checked={form.isPrimary}
+                            onCheckedChange={(v) => setForm((prev) => ({ ...prev, isPrimary: v }))}
                         />
                     </div>
 

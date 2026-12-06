@@ -54,7 +54,7 @@ class EvacuationCenterSerializer(GeoFeatureModelSerializer):
         id_field = False
         fields = [
             "id", "name", "capacity", "capacity_unit", "radius_m", "contact", "contacts", "images",
-            "is_active", "barangay", "barangay_name", "archived_at",
+            "is_active", "is_primary", "barangay", "barangay_name", "archived_at",
         ]
 
 
@@ -71,7 +71,7 @@ class EvacuationCenterWriteSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = EvacuationCenter
-        fields = ["id", "name", "capacity", "capacity_unit", "radius_m", "contacts", "is_active", "barangay", "latitude", "longitude"]
+        fields = ["id", "name", "capacity", "capacity_unit", "radius_m", "contacts", "is_active", "is_primary", "barangay", "latitude", "longitude"]
 
     def _apply_location(self, validated):
         lat = validated.pop("latitude", None)
