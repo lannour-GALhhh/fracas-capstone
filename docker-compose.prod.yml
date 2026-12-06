@@ -63,16 +63,6 @@ services:
     depends_on:
       - celery_worker
 
-  frontend:
-    build:
-      context: ./frontend
-      target: production
-      args:
-        VITE_API_URL: ${VITE_API_URL}
-        VITE_APP_DOWNLOAD_URL: ${VITE_APP_DOWNLOAD_URL:-}
-    restart: unless-stopped
-    expose: ["5173"]
-
   nginx:
     image: nginx:1.25-alpine
     restart: unless-stopped
@@ -86,7 +76,6 @@ services:
       - /var/www/certbot:/var/www/certbot:ro
     depends_on:
       backend: { condition: service_healthy }
-      frontend: { condition: service_started }
 
 volumes:
   postgres_data:
