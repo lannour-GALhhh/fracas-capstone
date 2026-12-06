@@ -124,6 +124,11 @@ const CenterCard = ({ center, highlighted = false }: { center: EvacFeature; high
                         ) : (
                             <Badge variant='secondary'>Inactive</Badge>
                         )}
+                        {p.is_primary ? (
+                            <Badge variant='outline' className='ml-1.5'>Primary</Badge>
+                        ) : (
+                            <Badge variant='outline' className='ml-1.5'>Secondary</Badge>
+                        )}
                     </InfoRow>
                 </div>
 

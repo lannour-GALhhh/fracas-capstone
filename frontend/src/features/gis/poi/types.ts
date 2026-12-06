@@ -33,6 +33,8 @@ export interface EvacuationProperties {
     contacts: EvacuationContact[]
     images: EvacuationImage[]
     is_active: boolean
+    /** Primary centers render in full color; others are lighter. */
+    is_primary: boolean
     barangay: number | null
     barangay_name: string | null
     /** ISO timestamp when archived; null for live centers. */
@@ -51,6 +53,7 @@ export interface EvacuationInput {
     radius_m: number
     contacts: EvacuationContact[]
     is_active: boolean
+    is_primary: boolean
 }
 
 export type PoiKind = 'evacuation' | 'hotspot'

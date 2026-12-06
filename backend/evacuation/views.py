@@ -28,7 +28,7 @@ class EvacuationCenterViewSet(PoiViewSet):
     read_serializer_class = EvacuationCenterSerializer
     write_serializer_class = EvacuationCenterWriteSerializer
     poi_type = "evacuation"
-    tracked_fields = ["name", "capacity", "capacity_unit", "radius_m", "is_active"]
+    tracked_fields = ["name", "capacity", "capacity_unit", "radius_m", "is_active", "is_primary"]
 
     def check_write_scope(self, data):
         barangay = data.get("barangay")

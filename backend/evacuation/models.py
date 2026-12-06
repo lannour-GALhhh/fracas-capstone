@@ -29,6 +29,8 @@ class EvacuationCenter(models.Model):
         help_text="Auto-evacuation radius in metres.",
     )
     is_active = models.BooleanField(default=True, db_index=True)
+    # Primary centers are the main designated sites; others are shown lighter.
+    is_primary = models.BooleanField(default=True)
     # Set when archived (the operator "delete"); hard-purged after a grace period.
     archived_at = models.DateTimeField(null=True, blank=True, db_index=True)
 
