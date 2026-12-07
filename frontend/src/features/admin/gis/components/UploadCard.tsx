@@ -1,17 +1,19 @@
-import { useRef, useState, type DragEvent } from 'react'
+import { useState, type DragEvent } from 'react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/common/ui/card'
 import { Skeleton } from '@/common/ui/skeleton'
 import { Button } from '@/common/ui/button'
 import { Badge } from '@/common/ui/badge'
-import { useActiveLayers, useUploadGisImport } from '../../hooks/useGisImports'
-import type { GisImportKind } from '../../types/gisImport'
+import { useActiveLayers, useCancelGisImport, useUploadGisImport } from '../../hooks/useGisImports'
+import type { GisImport, GisImportKind } from '../../types/gisImport'
 
 interface Props {
     kind: GisImportKind
     title: string
     description: string
-    /** A server-side job of this kind is pending/running. */
-    processing?: boolean
+    /** The server-side job of this kind that is pending/running, if any. */
+    activeJob?: GisImport
+    /** Status of the most recent job of this kind; a success clears the picked file. */
+    lastStatus?: GisImport['status']
     disabled?: boolean
 }
 
@@ -34,12 +36,13 @@ const StatusBar = ({ label, percent }: { label: string; percent?: number }) => (
     </div>
 )
 
-/** One upload slot: pick a .zip, send it, show upload progress. */
-const UploadCard = ({ kind, title, description, processing, disabled }: Props) => {
-    const input = useRef<HTMLInputElement>(null)
+/** One upload slot: pick a .zip, send it, show progress; cancel either phase to start over. */
+const UploadCard = ({ kind, title, description, activeJob, lastStatus, disabled }: Props) => {
     const [file, setFile] = useState<File | null>(null)
     const [percent, setPercent] = useState(0)
     const upload = useUploadGisImport(setPercent)
+    const cancel = useCancelGisImport()
+    const processing = !!activeJob
     const { data: active, isLoading } = useActiveLayers()
     const current = active?.[kind] ?? null
     const [dragging, setDragging] = useState(false)
@@ -52,18 +55,18 @@ const UploadCard = ({ kind, title, description, processing, disabled }: Props) =
         if (!busy) pick(e.dataTransfer.files[0])
     }
 
+    // The file stays picked while it processes so a cancelled or failed run can be restarted in one click;
+    // it is dropped once a run succeeds.
+    const [seenStatus, setSeenStatus] = useState(lastStatus)
+    if (lastStatus !== seenStatus) {
+        setSeenStatus(lastStatus)
+        if (lastStatus === 'succeeded') setFile(null)
+    }
+
     const submit = () => {
         if (!file) return
         setPercent(0)
-        upload.mutate(
-            { kind, file },
-            {
-                onSuccess: () => {
-                    setFile(null)
-                    if (input.current) input.current.value = ''
-                },
-            },
-        )
+        upload.mutate({ kind, file })
     }
 
     return (
@@ -106,12 +109,14 @@ const UploadCard = ({ kind, title, description, processing, disabled }: Props) =
                     } ${dragging ? 'border-primary bg-muted/50' : 'border-border'}`}
                 >
                     <input
-                        ref={input}
                         type='file'
                         accept='.zip'
                         className='sr-only'
                         disabled={busy}
-                        onChange={(e) => pick(e.target.files?.[0])}
+                        onChange={(e) => {
+                            pick(e.target.files?.[0])
+                            e.target.value = ''
+                        }}
                     />
                     {file ? (
                         <>
@@ -128,14 +133,29 @@ const UploadCard = ({ kind, title, description, processing, disabled }: Props) =
                     )}
                 </label>
 
-                <div className='flex justify-center'>
+                <div className='flex justify-center gap-2'>
                     {upload.isPending ? (
-                        <StatusBar label={`Uploading ${percent}%`} percent={percent} />
-                    ) : processing ? (
-                        <StatusBar label='Processing on server…' />
+                        <>
+                            <StatusBar label={`Uploading ${percent}%`} percent={percent} />
+                            <Button variant='outline' className='h-9' onClick={upload.abort}>
+                                Cancel
+                            </Button>
+                        </>
+                    ) : activeJob ? (
+                        <>
+                            <StatusBar label='Processing on server…' />
+                            <Button
+                                variant='outline'
+                                className='h-9'
+                                disabled={cancel.isPending}
+                                onClick={() => cancel.mutate(activeJob.id)}
+                            >
+                                {cancel.isPending ? 'Cancelling…' : 'Cancel'}
+                            </Button>
+                        </>
                     ) : (
                         <Button size='sm' onClick={submit} disabled={!file || disabled}>
-                            Upload &amp; process
+                            {lastStatus === 'cancelled' || lastStatus === 'failed' ? 'Restart processing' : 'Upload & process'}
                         </Button>
                     )}
                 </div>

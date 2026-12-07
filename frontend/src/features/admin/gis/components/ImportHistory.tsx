@@ -7,7 +7,7 @@ const KIND_LABEL = { boundary: 'Barangay boundaries', susceptibility: 'Flood sus
 } as const
 
 const summarize = (job: GisImport) => {
-    if (job.status === 'failed') return job.message
+    if (job.status === 'failed' || job.status === 'cancelled') return job.message
     if (job.status !== 'succeeded') return 'Processing…'
     const r = job.result
     if (job.kind === 'boundary') return `${r.created} created, ${r.updated} updated, ${r.skipped} skipped`

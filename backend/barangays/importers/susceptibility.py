@@ -12,6 +12,8 @@ from barangays.constants import SusceptibilityLevel, UTM_51N
 from barangays.geometry import rebuild_simplified_geometry
 from barangays.models import Barangay, BarangaySusceptibility
 
+from .cancel import CancelCheck, never_cancelled
+
 MIN_AREA_SQM = 1.0  # drop boundary-touching slivers left over from the intersection
 REQUIRED_FIELDS = ("susc_level", "Flood")
 
@@ -45,7 +47,10 @@ def to_multipolygon(geom):
 
 
 def import_susceptibility(
-    path: Path, tolerance_m: float = 10.0, log: Callable[[str], None] = lambda _msg: None
+    path: Path,
+    tolerance_m: float = 10.0,
+    log: Callable[[str], None] = lambda _msg: None,
+    check_cancelled: CancelCheck = never_cancelled,
 ) -> dict:
     """Replace all BarangaySusceptibility rows from `path`. Requires barangays to be loaded first."""
     if not Barangay.objects.exists():
@@ -63,6 +68,7 @@ def import_susceptibility(
     unmatched_levels = []
 
     for feature in layer:
+        check_cancelled()
         raw_level = feature.get("susc_level")
         level = normalize_level(raw_level)
         if level is None:
@@ -86,6 +92,7 @@ def import_susceptibility(
 
         level_rows = 0
         for barangay in candidates:
+            check_cancelled()
             mp = to_multipolygon(barangay.zone)
             if mp is None:
                 continue
@@ -120,6 +127,7 @@ def import_susceptibility(
     if not rows:
         raise SusceptibilityImportError("The layer doesn't overlap any imported barangay.")
 
+    check_cancelled()
     with transaction.atomic():
         deleted, _ = BarangaySusceptibility.objects.all().delete()
         BarangaySusceptibility.objects.bulk_create(rows)

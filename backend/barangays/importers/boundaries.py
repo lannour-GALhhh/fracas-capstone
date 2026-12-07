@@ -4,8 +4,11 @@ from pathlib import Path
 
 from django.contrib.gis.gdal import DataSource
 from django.contrib.gis.geos import GEOSGeometry, MultiPolygon
+from django.db import transaction
 
 from barangays.models import Barangay
+
+from .cancel import CancelCheck, never_cancelled
 
 ZAMBOANGA_CITY_CODE = "PH0907332"
 REQUIRED_FIELDS = ("adm4_pcode", "adm4_name")
@@ -26,8 +29,11 @@ def _as_multipolygon(geom: GEOSGeometry) -> MultiPolygon | None:
     return None
 
 
-def import_boundaries(path: Path, layer_index: int = 0) -> dict:
-    """Upsert barangays (keyed on `adm4_pcode`) from `path`. Never deletes: barangays own scores and subscriptions."""
+def import_boundaries(path: Path, layer_index: int = 0, check_cancelled: CancelCheck = never_cancelled) -> dict:
+    """Upsert barangays (keyed on `adm4_pcode`) from `path`. Never deletes: barangays own scores and subscriptions.
+
+    Runs in one transaction, so a cancel (or any error) part-way leaves the existing boundaries untouched.
+    """
     layer = DataSource(str(path))[layer_index]
     missing = [f for f in REQUIRED_FIELDS if f not in layer.fields]
     if missing:
@@ -35,8 +41,14 @@ def import_boundaries(path: Path, layer_index: int = 0) -> dict:
     has_city_field = "adm3_pcode" in layer.fields
     has_area_field = "area_sqkm" in layer.fields
 
+    with transaction.atomic():
+        return _upsert(layer, has_city_field, has_area_field, check_cancelled)
+
+
+def _upsert(layer, has_city_field: bool, has_area_field: bool, check_cancelled: CancelCheck) -> dict:
     created = updated = skipped = 0
     for feature in layer:
+        check_cancelled()
         if has_city_field and feature.get("adm3_pcode") != ZAMBOANGA_CITY_CODE:
             skipped += 1
             continue

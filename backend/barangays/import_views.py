@@ -1,6 +1,8 @@
 """Admin endpoints to upload GIS layers and follow their processing."""
 
 from django.db.models import Count, Max
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from rest_framework import serializers, status
 from rest_framework.generics import ListAPIView, RetrieveAPIView
 from rest_framework.parsers import MultiPartParser
@@ -51,7 +53,7 @@ class GisImportListCreateView(APIView):
         form.is_valid(raise_exception=True)
         kind, upload = form.validated_data["kind"], form.validated_data["file"]
 
-        if GisImport.objects.filter(status__in=[GisImport.Status.PENDING, GisImport.Status.RUNNING]).exists():
+        if GisImport.objects.filter(status__in=GisImport.ACTIVE_STATUSES).exists():
             return Response({"detail": "Another import is still processing."}, status=status.HTTP_409_CONFLICT)
 
         job = GisImport.objects.create(kind=kind, filename=upload.name[:255], created_by=request.user)
@@ -72,7 +74,7 @@ class DetectStreetsView(APIView):
     permission_classes = [IsAdmin]
 
     def post(self, request):
-        if GisImport.objects.filter(status__in=[GisImport.Status.PENDING, GisImport.Status.RUNNING]).exists():
+        if GisImport.objects.filter(status__in=GisImport.ACTIVE_STATUSES).exists():
             return Response({"detail": "Another import is still processing."}, status=status.HTTP_409_CONFLICT)
         job = GisImport.objects.create(
             kind=GisImport.Kind.STREETS, filename="OpenStreetMap (Overpass)", created_by=request.user
@@ -80,6 +82,26 @@ class DetectStreetsView(APIView):
         log_change(request.user, "GIS data", action="gis_import", field=job.kind, new_value=job.filename)
         process_gis_import.delay(job.pk)
         return Response(GisImportSerializer(job).data, status=status.HTTP_202_ACCEPTED)
+
+
+class GisImportCancelView(APIView):
+    """Cancel a pending/running job so a new upload can start. The importer stops at its next checkpoint
+    and rolls back, so the layer in use is left unchanged. Also clears a job whose worker died."""
+
+    permission_classes = [IsAdmin]
+
+    def post(self, request, pk):
+        job = get_object_or_404(GisImport, pk=pk)
+        cancelled = GisImport.objects.filter(pk=pk, status__in=GisImport.ACTIVE_STATUSES).update(
+            status=GisImport.Status.CANCELLED,
+            message=f"Cancelled by {request.user.get_username()}.",
+            finished_at=timezone.now(),
+        )
+        if not cancelled:
+            return Response({"detail": "This import has already finished."}, status=status.HTTP_409_CONFLICT)
+        log_change(request.user, "GIS data", action="gis_import_cancel", field=job.kind, new_value=job.filename)
+        job.refresh_from_db()
+        return Response(GisImportSerializer(job).data)
 
 
 class GisImportDetailView(RetrieveAPIView):

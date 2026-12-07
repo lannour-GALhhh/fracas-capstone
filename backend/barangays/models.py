@@ -73,6 +73,7 @@ class GisImport(models.Model):
         RUNNING = "running", "Running"
         SUCCEEDED = "succeeded", "Succeeded"
         FAILED = "failed", "Failed"
+        CANCELLED = "cancelled", "Cancelled"
 
     kind = models.CharField(max_length=16, choices=Kind.choices)
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
@@ -87,6 +88,8 @@ class GisImport(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
+
+    ACTIVE_STATUSES = (Status.PENDING, Status.RUNNING)
 
     def __str__(self):
         return f"{self.get_kind_display()} import #{self.pk} ({self.status})"
