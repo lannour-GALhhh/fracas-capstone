@@ -20,6 +20,10 @@ def _inline(target):
 class CronEndpointTests(APITestCase):
     def setUp(self):
         cache.clear()
+        # Jobs run inline here; the real thread's close_old_connections() would close the test connection.
+        patcher = patch.object(cron, "close_old_connections")
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.url = reverse("cron-job", kwargs={"job": "pipeline"})
 
     def test_missing_key_forbidden(self):
@@ -73,3 +77,34 @@ class ScheduleTests(APITestCase):
         from backend.schedules import CRON_SCHEDULE
 
         self.assertEqual(set(CRON_SCHEDULE), set(cron.JOBS))
+
+
+@override_settings(CRON_SECRET=SECRET)
+class PausedJobTests(APITestCase):
+    def setUp(self):
+        cache.clear()
+        patcher = patch.object(cron, "close_old_connections")
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        from monitoring.models import OperationalToggles
+
+        toggles = OperationalToggles.get_solo()
+        toggles.paused_jobs = ["pipeline"]
+        toggles.save()
+
+    def test_http_trigger_skips_paused_job(self):
+        calls = []
+        with patch.dict(cron.JOBS, {"pipeline": lambda: calls.append(1)}), patch.object(cron, "_spawn", _inline):
+            resp = self.client.post(reverse("cron-job", kwargs={"job": "pipeline"}), HTTP_X_CRON_KEY=SECRET)
+        self.assertEqual(resp.json()["status"], cron.PAUSED)
+        self.assertEqual(calls, [])
+
+    def test_beat_task_skips_paused_job_but_runs_others(self):
+        from monitoring.tasks import run_cron_job
+
+        calls = []
+        jobs = {"pipeline": lambda: calls.append("pipeline"), "cleanup": lambda: calls.append("cleanup")}
+        with patch.dict(cron.JOBS, jobs):
+            self.assertEqual(run_cron_job("pipeline"), cron.PAUSED)
+            self.assertEqual(run_cron_job("cleanup"), "finished")
+        self.assertEqual(calls, ["cleanup"])

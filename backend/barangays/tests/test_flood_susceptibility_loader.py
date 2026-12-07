@@ -109,3 +109,40 @@ class FloodSusceptibilityLoaderTests(TestCase):
         self._load(features)  # re-run against the same source
 
         self.assertEqual(BarangaySusceptibility.objects.count(), 1)
+
+    def test_cancel_part_way_keeps_previous_rows(self):
+        from barangays.importers.cancel import ImportCancelled
+        from barangays.importers.susceptibility import import_susceptibility
+
+        square = {
+            "type": "Polygon",
+            "coordinates": [[[122.002, 6.902], [122.002, 6.908], [122.008, 6.908], [122.008, 6.902], [122.002, 6.902]]],
+        }
+        self._load([{"geometry": square, "Flood": 4.0, "susc_level": "High"}])
+        before = set(BarangaySusceptibility.objects.values_list("id", flat=True))
+
+        source = build_source_layer(
+            Path(self.tmpdir.name) / "two.geojson",
+            [{"geometry": square, "Flood": 1.0, "susc_level": "Low"}, {"geometry": square, "Flood": 5.0, "susc_level": "Very High"}],
+        )
+        calls = []
+
+        def cancel_on_second_feature():
+            calls.append(1)
+            if len(calls) == 3:  # feature 1 + its one barangay, then feature 2
+                raise ImportCancelled
+
+        with self.assertRaises(ImportCancelled):
+            import_susceptibility(source, check_cancelled=cancel_on_second_feature)
+        self.assertEqual(set(BarangaySusceptibility.objects.values_list("id", flat=True)), before)
+
+    def test_unknown_level_rejected_before_writing(self):
+        from barangays.importers.susceptibility import SusceptibilityImportError, import_susceptibility
+
+        square = {
+            "type": "Polygon",
+            "coordinates": [[[122.002, 6.902], [122.002, 6.908], [122.008, 6.908], [122.008, 6.902], [122.002, 6.902]]],
+        }
+        source = build_source_layer(Path(self.tmpdir.name) / "bad.geojson", [{"geometry": square, "Flood": 1.0, "susc_level": "Extreme"}])
+        with self.assertRaisesMessage(SusceptibilityImportError, "Extreme"):
+            import_susceptibility(source)

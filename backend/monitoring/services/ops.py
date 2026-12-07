@@ -5,7 +5,7 @@ from django.utils import timezone
 from backend.schedules import CRON_SCHEDULE
 
 from ..constants import SOURCE_RAINFALL, STALE_AFTER
-from . import health
+from . import cron, health
 
 
 def _stage(last_run, threshold=None):
@@ -42,8 +42,9 @@ def _pipeline_stages() -> dict:
 
 
 def _cadence() -> list[dict]:
+    paused = cron.paused_jobs()
     return [
-        {"task": key, "cadence": entry["label"]}
+        {"task": key, "cadence": entry["label"], "paused": key in paused, "running": cron.is_running(key)}
         for key, entry in CRON_SCHEDULE.items()
     ]
 

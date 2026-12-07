@@ -6,10 +6,11 @@ import {
     getSystemStatus,
     runPipeline,
     runRetention,
+    setPausedJobs,
     updateAutoDetectConfig,
     updateZoneAggregation,
 } from '../api/systemApi'
-import type { AutoDetectConfig, ZoneAggregation } from '../types/system'
+import type { AutoDetectConfig, SystemStatus, ZoneAggregation } from '../types/system'
 import { adminKeys } from './queryKeys'
 
 /** Live ops picture — refreshed on a slow interval so staleness stays visible. */
@@ -74,5 +75,30 @@ export const useUpdateZoneAggregation = () => {
             toast.success('Zone aggregation saved', { description: 'Applies from the next pipeline run.' })
         },
         onError: () => toast.error("Couldn't save zone aggregation", { description: 'Please try again.' }),
+    })
+}
+
+/** Pause / resume scheduled jobs; the switches flip immediately and roll back if the save fails. */
+export const useSetPausedJobs = () => {
+    const queryClient = useQueryClient()
+    const key = adminKeys.systemStatus()
+    return useMutation({
+        mutationFn: setPausedJobs,
+        onMutate: async (paused: string[]) => {
+            await queryClient.cancelQueries({ queryKey: key })
+            const previous = queryClient.getQueryData<SystemStatus>(key)
+            if (previous) {
+                queryClient.setQueryData<SystemStatus>(key, {
+                    ...previous,
+                    cadence: previous.cadence.map((e) => ({ ...e, paused: paused.includes(e.task) })),
+                })
+            }
+            return { previous }
+        },
+        onError: (_err, _paused, context) => {
+            if (context?.previous) queryClient.setQueryData(key, context.previous)
+            toast.error("Couldn't update scheduled jobs", { description: 'Please try again.' })
+        },
+        onSettled: () => queryClient.invalidateQueries({ queryKey: key }),
     })
 }

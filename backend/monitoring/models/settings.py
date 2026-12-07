@@ -52,6 +52,11 @@ class OperationalToggles(SingletonModel):
     announcement_banner = models.CharField(
         max_length=280, blank=True, help_text="System-wide banner text shown in the console."
     )
+    paused_jobs = models.JSONField(
+        default=list,
+        blank=True,
+        help_text="Names of scheduled jobs (monitoring.services.cron.JOBS) that skip their runs while paused.",
+    )
     updated_at = models.DateTimeField(auto_now=True)
 
     def __str__(self):

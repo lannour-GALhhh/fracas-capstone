@@ -257,3 +257,27 @@ class GisImportCancelTests(GisImportTestBase):
         job = GisImport.objects.get()
         self.assertEqual(job.status, "succeeded")
         self.assertIn("before the cancel", job.message)
+
+    def test_killed_worker_marks_running_job_failed(self):
+        """An OOM SIGKILL skips the task's own error handling; the main-process signal must close the job."""
+        from billiard.exceptions import WorkerLostError
+        from celery.signals import task_failure
+
+        from barangays.tasks import process_gis_import
+
+        job = self._job()
+        task_failure.send(sender=process_gis_import, task_id="x", exception=WorkerLostError("signal 9"), args=[job.pk])
+        job.refresh_from_db()
+        self.assertEqual(job.status, "failed")
+        self.assertIn("ran out of memory", job.message)
+        self.assertIsNotNone(job.finished_at)
+
+    def test_ordinary_task_failure_leaves_job_alone(self):
+        from celery.signals import task_failure
+
+        from barangays.tasks import process_gis_import
+
+        job = self._job()
+        task_failure.send(sender=process_gis_import, task_id="x", exception=RuntimeError("boom"), args=[job.pk])
+        job.refresh_from_db()
+        self.assertEqual(job.status, "running")

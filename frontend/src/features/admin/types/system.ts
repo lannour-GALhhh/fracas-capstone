@@ -20,10 +20,12 @@ export interface PipelineStage {
     fresh: boolean
 }
 
-/** A read-only Celery Beat cadence entry (runtime editing is deferred). */
+/** A scheduled job: its cadence, whether an admin paused it, and whether a run is in progress. */
 export interface CadenceEntry {
     task: string
     cadence: string
+    paused: boolean
+    running: boolean
 }
 
 export interface SystemStatus {

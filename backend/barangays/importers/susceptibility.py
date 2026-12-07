@@ -22,7 +22,9 @@ class SusceptibilityImportError(ValueError):
     pass
 
 
-def normalize_level(raw: str) -> str | None:
+def normalize_level(raw: str | None) -> str | None:
+    if raw is None:
+        return None
     key = raw.strip().lower().replace(" ", "_")
     return key if key in SusceptibilityLevel.values else None
 
@@ -46,13 +48,64 @@ def to_multipolygon(geom):
     return None
 
 
+def _class_geometry_4326(feature, source_srid: int) -> tuple[GEOSGeometry, bool]:
+    """The feature's polygon in EPSG:4326, made valid. Returns (geometry, was_repaired)."""
+    geom = GEOSGeometry(memoryview(feature.geom.wkb), srid=source_srid)  # WKB: no huge WKT string for big zones
+    repaired = not geom.valid
+    if repaired:
+        try:
+            geom = geom.make_valid()
+        except Exception:
+            geom = geom.buffer(0)
+    geom.transform(4326)  # in place: no second full-size copy
+    return geom, repaired
+
+
+def _rows_for_class(level, source_flood_value, class_geom, tolerance_m, check_cancelled, stats):
+    """Yield one BarangaySusceptibility per barangay the class polygon overlaps (slivers dropped)."""
+    candidates = (
+        Barangay.objects.filter(boundary__intersects=class_geom)
+        .annotate(zone=Intersection("boundary", class_geom))
+        .only("pk")  # the boundary itself isn't needed, only the intersection
+        .iterator(chunk_size=20)
+    )
+    for barangay in candidates:
+        check_cancelled()
+        mp = to_multipolygon(barangay.zone)
+        if mp is None:
+            continue
+        mp.srid = 4326
+        zone_utm = mp.transform(UTM_51N, clone=True)
+        area_sqm = zone_utm.area
+        if area_sqm < MIN_AREA_SQM:
+            stats["skipped_slivers"] += 1
+            continue
+
+        simplified_utm = zone_utm.simplify(tolerance_m, preserve_topology=True)
+        if simplified_utm.geom_type == "Polygon":
+            simplified_utm = MultiPolygon(simplified_utm)
+            simplified_utm.srid = UTM_51N
+        yield BarangaySusceptibility(
+            barangay_id=barangay.pk,
+            level=level,
+            geom=mp,
+            geom_simplified=simplified_utm.transform(4326, clone=True),
+            area_sqm=area_sqm,
+            source_flood_value=source_flood_value,
+        )
+
+
 def import_susceptibility(
     path: Path,
     tolerance_m: float = 10.0,
     log: Callable[[str], None] = lambda _msg: None,
     check_cancelled: CancelCheck = never_cancelled,
 ) -> dict:
-    """Replace all BarangaySusceptibility rows from `path`. Requires barangays to be loaded first."""
+    """Replace all BarangaySusceptibility rows from `path`. Requires barangays to be loaded first.
+
+    Memory stays bounded by one source feature: each class polygon's rows are written as soon as they are
+    computed, inside a single transaction, so a cancel or error part-way still leaves the old rows intact.
+    """
     if not Barangay.objects.exists():
         raise SusceptibilityImportError("Import barangay boundaries before the susceptibility layer.")
 
@@ -60,83 +113,39 @@ def import_susceptibility(
     missing = [f for f in REQUIRED_FIELDS if f not in layer.fields]
     if missing:
         raise SusceptibilityImportError(f"Layer is missing required field(s): {', '.join(missing)}.")
+    # Attribute-only scan: reject bad level values before any expensive geometry work.
+    unmatched_levels = {raw for raw in layer.get_fields("susc_level") if normalize_level(raw) is None}
+    if unmatched_levels:
+        raise SusceptibilityImportError(f"Unrecognized susc_level value(s): {unmatched_levels}")
     source_srid = layer.srs.srid if layer.srs and layer.srs.srid else UTM_51N
 
-    rows = []
-    skipped_slivers = 0
-    invalid_fixed = 0
-    unmatched_levels = []
-
-    for feature in layer:
-        check_cancelled()
-        raw_level = feature.get("susc_level")
-        level = normalize_level(raw_level)
-        if level is None:
-            unmatched_levels.append(raw_level)
-            continue
-        source_flood_value = feature.get("Flood")
-
-        class_geom = GEOSGeometry(feature.geom.wkt, srid=source_srid)
-        if not class_geom.valid:
-            try:
-                class_geom = class_geom.make_valid()
-            except Exception:
-                class_geom = class_geom.buffer(0)
-            invalid_fixed += 1
-        class_geom_4326 = class_geom.transform(4326, clone=True)
-
-        log(f"Intersecting {level} (source Flood={source_flood_value}) against barangays...")
-        candidates = Barangay.objects.filter(
-            boundary__intersects=class_geom_4326
-        ).annotate(zone=Intersection("boundary", class_geom_4326))
-
-        level_rows = 0
-        for barangay in candidates:
-            check_cancelled()
-            mp = to_multipolygon(barangay.zone)
-            if mp is None:
-                continue
-            mp.srid = 4326
-            zone_utm = mp.transform(UTM_51N, clone=True)
-            area_sqm = zone_utm.area
-            if area_sqm < MIN_AREA_SQM:
-                skipped_slivers += 1
-                continue
-
-            simplified_utm = zone_utm.simplify(tolerance_m, preserve_topology=True)
-            if simplified_utm.geom_type == "Polygon":
-                simplified_utm = MultiPolygon(simplified_utm)
-                simplified_utm.srid = UTM_51N
-            geom_simplified = simplified_utm.transform(4326, clone=True)
-
-            rows.append(
-                BarangaySusceptibility(
-                    barangay=barangay,
-                    level=level,
-                    geom=mp,
-                    geom_simplified=geom_simplified,
-                    area_sqm=area_sqm,
-                    source_flood_value=source_flood_value,
-                )
-            )
-            level_rows += 1
-        log(f"  -> {level_rows} barangay row(s).")
-
-    if unmatched_levels:
-        raise SusceptibilityImportError(f"Unrecognized susc_level value(s): {set(unmatched_levels)}")
-    if not rows:
-        raise SusceptibilityImportError("The layer doesn't overlap any imported barangay.")
-
-    check_cancelled()
+    stats = {"skipped_slivers": 0}
+    invalid_fixed = loaded = 0
     with transaction.atomic():
         deleted, _ = BarangaySusceptibility.objects.all().delete()
-        BarangaySusceptibility.objects.bulk_create(rows)
+        for feature in layer:
+            check_cancelled()
+            level = normalize_level(feature.get("susc_level"))
+            source_flood_value = feature.get("Flood")
+            class_geom, repaired = _class_geometry_4326(feature, source_srid)
+            invalid_fixed += repaired
+
+            log(f"Intersecting {level} (source Flood={source_flood_value}) against barangays...")
+            rows = list(_rows_for_class(level, source_flood_value, class_geom, tolerance_m, check_cancelled, stats))
+            BarangaySusceptibility.objects.bulk_create(rows, batch_size=50)
+            loaded += len(rows)
+            log(f"  -> {len(rows)} barangay row(s).")
+            del rows, class_geom  # release this feature's geometries before reading the next
+
+        if not loaded:
+            raise SusceptibilityImportError("The layer doesn't overlap any imported barangay.")
+        check_cancelled()
         rebuilt = rebuild_simplified_geometry()
 
     return {
-        "loaded": len(rows),
+        "loaded": loaded,
         "replaced": deleted,
-        "skipped_slivers": skipped_slivers,
+        "skipped_slivers": stats["skipped_slivers"],
         "made_valid": invalid_fixed,
         "rebuilt": rebuilt,
     }

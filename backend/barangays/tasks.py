@@ -4,7 +4,9 @@ import logging
 import shutil
 from pathlib import Path
 
+from billiard.exceptions import WorkerLostError
 from celery import shared_task
+from celery.signals import task_failure
 from django.conf import settings
 from django.core.cache import cache
 from django.utils import timezone
@@ -97,3 +99,22 @@ def process_gis_import(import_id: int) -> None:
         from risk_score.tasks import compute_risk_scores  # lazy: risk_score depends on barangays, not vice versa
 
         compute_risk_scores.delay()
+
+
+WORKER_LOST_MESSAGE = (
+    "The import was stopped because the server ran out of memory or the worker restarted. "
+    "Try a smaller or simplified layer, or try again later."
+)
+
+
+@task_failure.connect(sender=process_gis_import)
+def _mark_job_failed_on_worker_loss(sender=None, exception=None, args=None, **kwargs) -> None:
+    """A SIGKILLed worker (e.g. OOM) never reaches the task's own error handling; without this the job
+    would stay RUNNING forever and block new uploads. Runs in the worker's main process."""
+    if not isinstance(exception, WorkerLostError) or not args:
+        return
+    import_id = args[0]
+    GisImport.objects.filter(pk=import_id, status=GisImport.Status.RUNNING).update(
+        status=GisImport.Status.FAILED, message=WORKER_LOST_MESSAGE, finished_at=timezone.now()
+    )
+    shutil.rmtree(import_dir(import_id), ignore_errors=True)
