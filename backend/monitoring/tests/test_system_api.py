@@ -64,3 +64,39 @@ class ManualRunTests(APITestCase):
         self.assertTrue(
             ConfigChangeLog.objects.filter(action="retention_run", actor=self.admin).exists()
         )
+
+
+class PauseJobsTests(APITestCase):
+    def setUp(self):
+        from django.core.cache import cache
+
+        cache.clear()
+        self.admin = User.objects.create_user("admin", password="pw", is_staff=True)
+        self.operator = User.objects.create_user("operator", password="pw", is_operator=True)
+        self.url = reverse("admin-jobs-paused")
+
+    def test_operator_forbidden(self):
+        self.client.force_authenticate(self.operator)
+        self.assertEqual(self.client.patch(self.url, {"paused_jobs": []}, format="json").status_code, 403)
+
+    def test_pause_shows_in_status_and_is_audited(self):
+        self.client.force_authenticate(self.admin)
+        resp = self.client.patch(self.url, {"paused_jobs": ["cleanup", "pipeline", "pipeline"]}, format="json")
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.data["paused_jobs"], ["pipeline", "cleanup"])
+
+        cadence = {e["task"]: e for e in self.client.get(reverse("admin-system-status")).data["cadence"]}
+        self.assertTrue(cadence["pipeline"]["paused"])
+        self.assertFalse(cadence["purge-archived-centers"]["paused"])
+        self.assertTrue(ConfigChangeLog.objects.filter(action="jobs_paused").exists())
+
+    def test_resume_all(self):
+        self.client.force_authenticate(self.admin)
+        self.client.patch(self.url, {"paused_jobs": ["pipeline"]}, format="json")
+        resp = self.client.patch(self.url, {"paused_jobs": []}, format="json")
+        self.assertEqual(resp.data["paused_jobs"], [])
+
+    def test_unknown_job_rejected(self):
+        self.client.force_authenticate(self.admin)
+        resp = self.client.patch(self.url, {"paused_jobs": ["nope"]}, format="json")
+        self.assertEqual(resp.status_code, 400)

@@ -49,11 +49,13 @@ def cleanup_old_data() -> dict:
 
 @shared_task
 def run_cron_job(name: str) -> str:
-    """Run a registered cron job synchronously, under the same lock as the HTTP trigger."""
+    """Run a registered cron job synchronously, under the same lock and pause switch as the HTTP trigger."""
     from django.core.cache import cache
 
     from monitoring.services import cron
 
+    if name in cron.paused_jobs():
+        return cron.PAUSED
     if not cache.add(cron._lock_key(name), 1, cron.LOCK_TTL_SECONDS):
         return cron.ALREADY_RUNNING
     cron._run(name)  # releases the lock when done

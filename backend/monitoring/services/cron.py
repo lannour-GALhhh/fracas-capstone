@@ -61,7 +61,18 @@ JOBS: dict[str, Callable[[], object]] = {
     "purge-archived-centers": _purge_archived_centers,       # daily 03:30
 }
 
-STARTED, ALREADY_RUNNING = "started", "already_running"
+STARTED, ALREADY_RUNNING, PAUSED = "started", "already_running", "paused"
+
+
+def paused_jobs() -> set[str]:
+    """Jobs an admin has paused (e.g. to give a heavy GIS import the whole machine)."""
+    from monitoring.models import OperationalToggles
+
+    return set(OperationalToggles.cached().paused_jobs)
+
+
+def is_running(name: str) -> bool:
+    return cache.get(_lock_key(name)) is not None
 
 
 def _lock_key(name: str) -> str:
@@ -84,7 +95,9 @@ def _spawn(target: Callable[[], None]) -> None:
 
 
 def trigger(name: str) -> str:
-    """Start job `name` in the background unless it is already running."""
+    """Start job `name` in the background unless it is paused or already running."""
+    if name in paused_jobs():
+        return PAUSED
     if not cache.add(_lock_key(name), 1, LOCK_TTL_SECONDS):
         return ALREADY_RUNNING
     _spawn(lambda: _run(name))

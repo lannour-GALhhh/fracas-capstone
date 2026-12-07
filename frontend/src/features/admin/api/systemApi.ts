@@ -16,6 +16,12 @@ export const runRetention = async (): Promise<{ detail: string }> => {
     return data
 }
 
+/** Replace the set of paused scheduled jobs (empty list = resume everything). */
+export const setPausedJobs = async (paused_jobs: string[]): Promise<{ paused_jobs: string[] }> => {
+    const { data } = await apiClient.patch('/api/admin/system/jobs/paused/', { paused_jobs })
+    return data
+}
+
 export const getAutoDetectConfig = async (): Promise<AutoDetectConfig> => {
     const { data } = await apiClient.get<AutoDetectConfig>('/api/flood-events/auto-detect-config/')
     return data
