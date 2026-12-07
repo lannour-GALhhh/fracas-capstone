@@ -29,7 +29,16 @@ const Detail = ({ icon: Icon, label, children }: { icon: LucideIcon; label: stri
 )
 
 /** Verify (and link to a flood event) or reject one resident report. */
-const ReviewDialog = ({ report, onClose }: { report: FloodReport; onClose: () => void }) => {
+const ReviewDialog = ({
+    report,
+    onClose,
+    onShowLocation,
+}: {
+    report: FloodReport
+    onClose: () => void
+    /** Show the report's pinned point on the FRACAS map. */
+    onShowLocation: () => void
+}) => {
     const [eventId, setEventId] = useState(report.flood_event ? String(report.flood_event) : NONE)
     const [note, setNote] = useState(report.review_note)
     const [active, setActive] = useState(0)
@@ -144,14 +153,13 @@ const ReviewDialog = ({ report, onClose }: { report: FloodReport; onClose: () =>
                     </div>
 
                     {report.latitude != null && report.longitude != null && (
-                        <a
-                            href={`https://www.openstreetmap.org/?mlat=${report.latitude}&mlon=${report.longitude}#map=17/${report.latitude}/${report.longitude}`}
-                            target='_blank'
-                            rel='noreferrer'
-                            className='text-muted-foreground -mt-1 text-xs underline'
+                        <button
+                            type='button'
+                            onClick={onShowLocation}
+                            className='text-muted-foreground hover:text-foreground -mt-1 cursor-pointer self-start text-left text-xs underline'
                         >
                             View pinned location ({report.latitude.toFixed(5)}, {report.longitude.toFixed(5)})
-                        </a>
+                        </button>
                     )}
 
                     {/* Long comments scroll in their own box instead of stretching the panel. */}

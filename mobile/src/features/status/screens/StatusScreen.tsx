@@ -19,7 +19,9 @@ import { OfflineCard } from '@/features/offline/OfflineCard'
 import { MapControls } from '@/features/gis/components/MapControls'
 import { type LocationMode, MapLocationSwitch } from '@/features/gis/components/MapLocationSwitch'
 import { type MapFocus, RiskMap } from '@/features/gis/components/RiskMap'
+import { SusceptibilityLegend } from '@/features/gis/components/SusceptibilityLegend'
 import { useEvacuationCenters } from '@/features/gis/hooks/useEvacuationCenters'
+import { useHazardZones } from '@/features/gis/hooks/useHazardZones'
 import { useLocalizedRisk } from '@/features/gis/hooks/useLocalizedRisk'
 import { useRiskMap } from '@/features/gis/hooks/useRiskMap'
 import { centroidOf, geometryBounds } from '@/features/gis/utils/bounds'
@@ -58,6 +60,9 @@ export function StatusScreen() {
     const [focus, setFocus] = useState<MapFocus | null>(null)
     const [mode, setMode] = useState<LocationMode>('current')
     const [guideOn, setGuideOn] = useState(false)
+    // Off by default: the zones are only downloaded (once, then cached on disk) when a resident opens them.
+    const [zonesOn, setZonesOn] = useState(false)
+    const hazardZones = useHazardZones(zonesOn)
     const [refreshing, setRefreshing] = useState(false)
     const sheetRef = useRef<BottomSheet>(null)
 
@@ -213,6 +218,7 @@ export function StatusScreen() {
                 focus={focus ?? userFocus}
                 radiusEvacuations={activeRadius}
                 guideTarget={guideTarget}
+                hazardZonesUri={zonesOn ? (hazardZones.data ?? null) : null}
             />
 
             <View style={styles.bannerOverlay} pointerEvents="box-none">
@@ -238,7 +244,16 @@ export function StatusScreen() {
                     ) : null}
             </View>
 
+            {zonesOn ? (
+                <SusceptibilityLegend
+                    loading={hazardZones.isPending}
+                    failed={hazardZones.isError && !hazardZones.data}
+                />
+            ) : null}
+
             <MapControls
+                zonesOn={zonesOn}
+                onToggleZones={() => setZonesOn((v) => !v)}
                 onCenterMe={centerOnMe}
                 centerDisabled={!radiusCoords}
                 guideOn={guideOn}

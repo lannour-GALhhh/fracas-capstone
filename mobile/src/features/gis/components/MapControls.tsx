@@ -4,6 +4,8 @@ import { spacing, useTheme } from '@/common/theme'
 import { Icon } from '@/common/ui'
 
 interface Props {
+    zonesOn: boolean
+    onToggleZones: () => void
     onCenterMe: () => void
     centerDisabled?: boolean
     guideOn: boolean
@@ -11,12 +13,21 @@ interface Props {
     guideDisabled?: boolean
 }
 
-/** Bottom-right map buttons: nearest-center guide toggle (top) and center-on-me (bottom). */
-export function MapControls({ onCenterMe, centerDisabled, guideOn, onToggleGuide, guideDisabled }: Props) {
+/** Bottom-right map buttons: susceptibility layer, nearest-center guide, and center-on-me. */
+export function MapControls({ zonesOn, onToggleZones, onCenterMe, centerDisabled, guideOn, onToggleGuide, guideDisabled }: Props) {
     const theme = useTheme()
     const base = [styles.btn, { backgroundColor: theme.colors.bg, borderColor: theme.colors.border }]
     return (
         <View style={styles.stack} pointerEvents="box-none">
+            <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Show flood susceptibility map"
+                accessibilityState={{ selected: zonesOn }}
+                onPress={onToggleZones}
+                style={[base, zonesOn && { backgroundColor: theme.colors.primary, borderColor: theme.colors.primary }]}
+            >
+                <Icon name="layers" size={22} color={zonesOn ? theme.colors.onPrimary : theme.colors.text} />
+            </Pressable>
             <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Show direction to nearest evacuation center"

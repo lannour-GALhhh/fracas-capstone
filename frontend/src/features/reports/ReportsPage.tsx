@@ -12,6 +12,7 @@ import { cn } from '@/common/utils/utils'
 import { useFloodReportQueue } from './hooks'
 import BlockedSendersDialog from './BlockedSendersDialog'
 import ReviewDialog from './ReviewDialog'
+import ReportLocationMap from './ReportLocationMap'
 import { GRID_SIZES, STATUS_META, STATUS_ORDER, type GridSize } from './constants'
 import type { FloodReport, ReportStatus } from './types'
 
@@ -78,6 +79,8 @@ const ReportsPage = () => {
     const [page, setPage] = useState(1)
     const [blockedOpen, setBlockedOpen] = useState(false)
     const [selected, setSelected] = useState<FloodReport | null>(null)
+    // While set, the page shows this report's pin on the map instead of the queue.
+    const [located, setLocated] = useState<FloodReport | null>(null)
 
     const { data, isLoading, isError, refetch } = useFloodReportQueue({
         ...(status !== 'all' && { status }),
@@ -99,6 +102,21 @@ const ReportsPage = () => {
                 ? `From ${format(range.from, 'LLL d, y')}`
                 : 'Any date'
     const gridClass = GRID_SIZES.find((g) => g.value === size)!.className
+
+    if (located?.latitude != null && located.longitude != null) {
+        const report = located
+        return (
+            <div className='w-full p-4'>
+                <ReportLocationMap
+                    report={{ ...report, latitude: located.latitude, longitude: located.longitude }}
+                    onBack={() => {
+                        setLocated(null)
+                        setSelected(report)
+                    }}
+                />
+            </div>
+        )
+    }
 
     return (
         <div className='flex min-h-[calc(100vh-5rem)] w-full flex-col p-4'>
@@ -219,7 +237,17 @@ const ReportsPage = () => {
             )}
 
             <BlockedSendersDialog open={blockedOpen} onOpenChange={setBlockedOpen} />
-            {selected && <ReviewDialog key={selected.id} report={selected} onClose={() => setSelected(null)} />}
+            {selected && (
+                <ReviewDialog
+                    key={selected.id}
+                    report={selected}
+                    onClose={() => setSelected(null)}
+                    onShowLocation={() => {
+                        setLocated(selected)
+                        setSelected(null)
+                    }}
+                />
+            )}
         </div>
     )
 }
