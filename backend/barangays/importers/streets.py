@@ -1,5 +1,7 @@
 """Detect named streets crossing high / very-high flood-susceptibility zones (OpenStreetMap via Overpass)."""
 
+import html
+import re
 import time
 from typing import Callable
 
@@ -31,8 +33,23 @@ class StreetDetectionError(ValueError):
     pass
 
 
-def _post_with_failover(query: str) -> requests.Response:
-    """POST to Overpass, rotating mirrors and retrying on transient overload (429/502/503/504, timeouts)."""
+_ERROR_TEXT_RE = re.compile(r"<strong[^>]*>\s*Error\s*</strong>\s*:?\s*(.*?)</p>", re.IGNORECASE | re.DOTALL)
+_TAG_RE = re.compile(r"<[^>]+>")
+
+
+def _error_text(body: str) -> str:
+    """Best-effort readable message from an Overpass HTML/XML error page (e.g. "runtime error: Query timed out")."""
+    match = _ERROR_TEXT_RE.search(body)
+    text = match.group(1) if match else _TAG_RE.sub(" ", body)
+    return " ".join(html.unescape(_TAG_RE.sub(" ", text)).split())[:200] or "empty response"
+
+
+def _post_with_failover(query: str) -> dict:
+    """POST to Overpass and return the decoded JSON, rotating mirrors and retrying on transient failures.
+
+    Transient = 429/502/503/504, network timeouts, and non-JSON bodies: an overloaded or rate-limiting
+    Overpass server often answers HTTP 200 with an HTML error page instead of JSON.
+    """
     last = "no attempt made"
     for round_ in range(ROUNDS):
         for url in OVERPASS_URLS:
@@ -48,7 +65,11 @@ def _post_with_failover(query: str) -> requests.Response:
                 response.raise_for_status()
             except requests.RequestException as exc:
                 raise StreetDetectionError(f"Overpass request failed: {exc}") from exc
-            return response
+            try:
+                return response.json()
+            except ValueError:
+                last = f"non-JSON response from {url}: {_error_text(response.text)}"
+                continue
         if round_ < ROUNDS - 1:
             time.sleep(RETRY_BACKOFF_S * (round_ + 1))
     raise StreetDetectionError(f"Overpass request failed on all servers (last: {last}). Try again in a few minutes.")
@@ -57,11 +78,7 @@ def _post_with_failover(query: str) -> requests.Response:
 def fetch_named_ways(south: float, west: float, north: float, east: float) -> list[dict]:
     """Named highway ways in the bbox, each with its node geometry."""
     query = f'[out:json][timeout:{REQUEST_TIMEOUT_S}];way["highway"]["name"]({south},{west},{north},{east});out tags geom;'
-    response = _post_with_failover(query)
-    try:
-        payload = response.json()
-    except ValueError as exc:
-        raise StreetDetectionError(f"Overpass returned a non-JSON response: {response.text[:200]!r}") from exc
+    payload = _post_with_failover(query)
     if not payload.get("elements") and payload.get("remark"):
         raise StreetDetectionError(f"Overpass error: {payload['remark']}")
     return payload.get("elements", [])
