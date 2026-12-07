@@ -3,7 +3,7 @@
 export type GisImportKind = 'boundary' | 'susceptibility'
 /** Every kind of job in the history; `streets` is detected server-side, not uploaded. */
 export type GisJobKind = GisImportKind | 'streets'
-export type GisImportStatus = 'pending' | 'running' | 'succeeded' | 'failed'
+export type GisImportStatus = 'pending' | 'running' | 'succeeded' | 'failed' | 'cancelled'
 
 export interface GisImport {
     id: number

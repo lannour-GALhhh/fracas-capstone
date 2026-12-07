@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react'
+import { isCancel } from 'axios'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { detectHighRiskStreets, getActiveLayers, listGisImports, uploadGisImport } from '../api/gisImportApi'
+import { cancelGisImport, detectHighRiskStreets, getActiveLayers, listGisImports, uploadGisImport } from '../api/gisImportApi'
 import type { GisImportKind } from '../types/gisImport'
 import { clearCache } from '@/common/utils/persistentCache'
 import { BARANGAYS_CACHE_KEY, HAZARD_ZONES_CACHE_KEY } from '@/features/gis/api/gisApi'
@@ -41,21 +42,42 @@ export const useGisImports = () => {
     return query
 }
 
+/** Upload a layer; `abort()` stops a transfer that is still in flight. */
 export const useUploadGisImport = (onProgress?: (percent: number) => void) => {
     const queryClient = useQueryClient()
-    return useMutation({
-        mutationFn: ({ kind, file }: { kind: GisImportKind; file: File }) =>
-            uploadGisImport(kind, file, onProgress),
+    const controller = useRef<AbortController | null>(null)
+    const mutation = useMutation({
+        mutationFn: ({ kind, file }: { kind: GisImportKind; file: File }) => {
+            controller.current = new AbortController()
+            return uploadGisImport(kind, file, onProgress, controller.current.signal)
+        },
         onSuccess: () => {
             toast.success('Upload received', { description: 'Processing in the background.' })
             queryClient.invalidateQueries({ queryKey: adminKeys.gisImports() })
         },
         onError: (err: { response?: { data?: { detail?: string; file?: string[] } } }) => {
+            if (isCancel(err)) {
+                toast.info('Upload cancelled')
+                return
+            }
             const data = err.response?.data
             toast.error("Couldn't upload the file", {
                 description: data?.detail ?? data?.file?.[0] ?? 'Please try again.',
             })
         },
+    })
+    return { ...mutation, abort: () => controller.current?.abort() }
+}
+
+/** Cancel a job that is processing on the server, freeing the slot for a new upload. */
+export const useCancelGisImport = () => {
+    const queryClient = useQueryClient()
+    return useMutation({
+        mutationFn: cancelGisImport,
+        onSuccess: () => toast.info('Processing cancelled', { description: 'The layer in use was left unchanged.' }),
+        onError: (err: { response?: { data?: { detail?: string } } }) =>
+            toast.error("Couldn't cancel", { description: err.response?.data?.detail ?? 'Please try again.' }),
+        onSettled: () => queryClient.invalidateQueries({ queryKey: adminKeys.gisImports() }),
     })
 }
 

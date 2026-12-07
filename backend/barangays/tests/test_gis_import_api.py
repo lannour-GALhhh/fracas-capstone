@@ -51,7 +51,7 @@ def flood_geojson():
     })
 
 
-class GisImportApiTests(TestCase):
+class GisImportTestBase(TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -74,6 +74,8 @@ class GisImportApiTests(TestCase):
             format="multipart",
         )
 
+
+class GisImportApiTests(GisImportTestBase):
     def test_non_admin_is_forbidden(self):
         self.client.force_authenticate(get_user_model().objects.create_user(username="res", password="x"))
         self.assertEqual(self._upload("boundary", {"a.geojson": boundary_geojson()}).status_code, 403)
@@ -167,3 +169,91 @@ class GisImportApiTests(TestCase):
 
     def test_streets_kind_cannot_be_uploaded(self):
         self.assertEqual(self._upload("streets", {"a.geojson": boundary_geojson()}).status_code, 400)
+
+
+class GisImportCancelTests(GisImportTestBase):
+    """Cancelling frees the slot for a new upload and leaves the layer in use untouched."""
+
+    def _job(self, status=GisImport.Status.RUNNING, kind=GisImport.Kind.BOUNDARY):
+        return GisImport.objects.create(kind=kind, status=status, filename="layer.zip", created_by=self.admin)
+
+    def _cancel(self, job):
+        return self.client.post(f"/api/admin/gis-imports/{job.pk}/cancel/")
+
+    def test_cancel_running_job_frees_the_slot_for_a_new_upload(self):
+        job = self._job()
+        resp = self._cancel(job)
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json()["status"], "cancelled")
+        job.refresh_from_db()
+        self.assertIsNotNone(job.finished_at)
+
+        self.assertEqual(self._upload("boundary", {"a.geojson": boundary_geojson()}).status_code, 202)
+        self.assertTrue(Barangay.objects.filter(code="PH0001").exists())
+
+    def test_cannot_cancel_finished_job(self):
+        self.assertEqual(self._cancel(self._job(status=GisImport.Status.SUCCEEDED)).status_code, 409)
+
+    def test_non_admin_cannot_cancel(self):
+        job = self._job()
+        self.client.force_authenticate(get_user_model().objects.create_user(username="res", password="x"))
+        self.assertEqual(self._cancel(job).status_code, 403)
+
+    def test_worker_skips_job_cancelled_before_it_started(self):
+        from barangays.tasks import process_gis_import
+
+        job = self._job(status=GisImport.Status.CANCELLED)
+        process_gis_import(job.pk)
+        job.refresh_from_db()
+        self.assertEqual(job.status, "cancelled")
+        self.rescore.assert_not_called()
+
+    def test_cancel_detected_mid_import_writes_nothing(self):
+        """The admin cancels while the worker is processing: it stops at the next checkpoint."""
+        from barangays.importers.archive import extract_archive
+
+        def extract_then_get_cancelled(*args):
+            layer = extract_archive(*args)
+            GisImport.objects.update(status=GisImport.Status.CANCELLED)  # the cancel endpoint, from elsewhere
+            return layer
+
+        with patch("barangays.tasks.extract_archive", side_effect=extract_then_get_cancelled):
+            self.assertEqual(self._upload("boundary", {"a.geojson": boundary_geojson()}).status_code, 202)
+        self.assertEqual(GisImport.objects.get().status, "cancelled")
+        self.assertFalse(Barangay.objects.exists())
+        self.rescore.assert_not_called()
+
+    def test_boundary_cancel_part_way_rolls_back_earlier_features(self):
+        from pathlib import Path
+
+        from barangays.importers.boundaries import import_boundaries
+        from barangays.importers.cancel import ImportCancelled
+
+        two = json.loads(boundary_geojson())
+        second = json.loads(json.dumps(two["features"][0]))
+        second["properties"].update(adm4_pcode="PH0002", adm4_name="Second")
+        two["features"].append(second)
+        calls = []
+
+        def cancel_on_second_feature():
+            calls.append(1)
+            if len(calls) == 2:
+                raise ImportCancelled
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "b.geojson"
+            path.write_text(json.dumps(two))
+            with self.assertRaises(ImportCancelled):
+                import_boundaries(path, check_cancelled=cancel_on_second_feature)
+        self.assertFalse(Barangay.objects.exists())
+
+    def test_cancel_after_last_checkpoint_reports_the_applied_data(self):
+        def finish_then_get_cancelled(**_kwargs):
+            GisImport.objects.update(status=GisImport.Status.CANCELLED)
+            return {"streets": 1, "barangays": 1, "replaced": 0}
+
+        with patch("barangays.tasks.detect_high_risk_streets", side_effect=finish_then_get_cancelled):
+            self.client.post("/api/admin/gis-imports/detect-streets/")
+        job = GisImport.objects.get()
+        self.assertEqual(job.status, "succeeded")
+        self.assertIn("before the cancel", job.message)

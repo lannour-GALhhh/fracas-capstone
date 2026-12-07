@@ -11,6 +11,7 @@ from django.utils import timezone
 
 from .importers.archive import ArchiveError, extract_archive
 from .importers.boundaries import BoundaryImportError, import_boundaries
+from .importers.cancel import ImportCancelled
 from .importers.streets import StreetDetectionError, detect_high_risk_streets
 from .importers.susceptibility import SusceptibilityImportError, import_susceptibility
 from .models import GisImport
@@ -33,30 +34,65 @@ def _invalidate_geometry_caches() -> None:
             delete_pattern(pattern)
 
 
+def _cancel_check(import_id: int):
+    """Raise ImportCancelled once the admin has cancelled job `import_id` (polled at importer checkpoints)."""
+
+    def check() -> None:
+        if GisImport.objects.filter(pk=import_id, status=GisImport.Status.CANCELLED).exists():
+            raise ImportCancelled
+
+    return check
+
+
+def _run(job: GisImport, folder: Path) -> dict:
+    check = _cancel_check(job.pk)
+    if job.kind == GisImport.Kind.STREETS:
+        return detect_high_risk_streets(check_cancelled=check)
+    layer = extract_archive(folder / "upload.zip", folder / "extracted")
+    check()
+    if job.kind == GisImport.Kind.BOUNDARY:
+        return import_boundaries(layer, check_cancelled=check)
+    return import_susceptibility(layer, check_cancelled=check)
+
+
 @shared_task
 def process_gis_import(import_id: int) -> None:
-    job = GisImport.objects.get(pk=import_id)
-    job.status = GisImport.Status.RUNNING
-    job.save(update_fields=["status"])
     folder = import_dir(import_id)
+    # Claim the job only if it is still pending: it may have been cancelled before a worker picked it up.
+    claimed = GisImport.objects.filter(pk=import_id, status=GisImport.Status.PENDING).update(
+        status=GisImport.Status.RUNNING
+    )
+    if not claimed:
+        shutil.rmtree(folder, ignore_errors=True)
+        return
+
+    job = GisImport.objects.get(pk=import_id)
+    result, message = {}, ""
     try:
-        if job.kind == GisImport.Kind.STREETS:
-            result = detect_high_risk_streets()
-        else:
-            layer = extract_archive(folder / "upload.zip", folder / "extracted")
-            result = import_boundaries(layer) if job.kind == GisImport.Kind.BOUNDARY else import_susceptibility(layer)
-        job.status, job.result = GisImport.Status.SUCCEEDED, result
+        result = _run(job, folder)
+        outcome = GisImport.Status.SUCCEEDED
+    except ImportCancelled:
+        logger.info("GIS import %s cancelled", import_id)
+        return  # the cancel endpoint already recorded the status; the importer wrote nothing
     except EXPECTED_ERRORS as exc:
-        job.status, job.message = GisImport.Status.FAILED, str(exc)
+        outcome, message = GisImport.Status.FAILED, str(exc)
     except Exception as exc:
         logger.exception("GIS import %s crashed", import_id)
-        job.status, job.message = GisImport.Status.FAILED, f"Unexpected error while processing the file ({type(exc).__name__}: {exc})"[:500]
+        outcome = GisImport.Status.FAILED
+        message = f"Unexpected error while processing the file ({type(exc).__name__}: {exc})"[:500]
     finally:
         shutil.rmtree(folder, ignore_errors=True)
 
-    job.finished_at = timezone.now()
-    job.save()
-    if job.status == GisImport.Status.SUCCEEDED and job.kind != GisImport.Kind.STREETS:
+    finished = {"status": outcome, "result": result, "message": message, "finished_at": timezone.now()}
+    if not GisImport.objects.filter(pk=import_id, status=GisImport.Status.RUNNING).update(**finished):
+        # A cancel landed after the importer's last checkpoint. A failure stays cancelled, but data that
+        # was already committed is live, so the record must say so.
+        if outcome != GisImport.Status.SUCCEEDED:
+            return
+        finished["message"] = "Finished before the cancel took effect; the new data is in use."
+        GisImport.objects.filter(pk=import_id).update(**finished)
+
+    if outcome == GisImport.Status.SUCCEEDED and job.kind != GisImport.Kind.STREETS:
         _invalidate_geometry_caches()
         from risk_score.tasks import compute_risk_scores  # lazy: risk_score depends on barangays, not vice versa
 

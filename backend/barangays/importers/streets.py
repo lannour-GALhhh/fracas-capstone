@@ -10,6 +10,8 @@ from django.db import transaction
 from barangays.constants import SUSCEPTIBILITY_VALUES, SusceptibilityLevel
 from barangays.models import BarangaySusceptibility, Street
 
+from .cancel import CancelCheck, never_cancelled
+
 OVERPASS_URLS = (
     "https://overpass-api.de/api/interpreter",
     "https://overpass.private.coffee/api/interpreter",
@@ -70,7 +72,9 @@ def _line(element: dict) -> LineString | None:
     return LineString(points, srid=4326) if len(points) >= 2 else None
 
 
-def detect_high_risk_streets(fetch: Callable[..., list[dict]] | None = None) -> dict:
+def detect_high_risk_streets(
+    fetch: Callable[..., list[dict]] | None = None, check_cancelled: CancelCheck = never_cancelled
+) -> dict:
     """Replace all Street rows with the named streets that cross a high/very_high zone.
 
     A street is saved once per barangay it crosses a risky zone in, at the worst level met there.
@@ -89,6 +93,7 @@ def detect_high_risk_streets(fetch: Callable[..., list[dict]] | None = None) -> 
     south, west = min(e[1] for e in extents), min(e[0] for e in extents)
     north, east = max(e[3] for e in extents), max(e[2] for e in extents)
     elements = (fetch or fetch_named_ways)(south, west, north, east)
+    check_cancelled()
 
     found: dict[tuple[int, str], str] = {}  # (barangay_id, street name) -> worst level
     for element in elements:
@@ -104,6 +109,7 @@ def detect_high_risk_streets(fetch: Callable[..., list[dict]] | None = None) -> 
             if key not in found or SUSCEPTIBILITY_VALUES[level] > SUSCEPTIBILITY_VALUES[found[key]]:
                 found[key] = level
 
+    check_cancelled()
     with transaction.atomic():
         replaced, _ = Street.objects.all().delete()
         Street.objects.bulk_create(
