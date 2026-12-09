@@ -79,7 +79,7 @@ const FOCUS_ZOOM = 14
 /** No barangay matches this id, so the "selected" outline hides when unset. */
 const NO_SELECTION = -1
 const REFUGE_COLOR = '#059669' // emerald — matches the web evacuation pin
-const REFUGE_COLOR_LIGHT = '#6ee7b7' // lighter emerald for non-primary centers
+const REFUGE_COLOR_LIGHT = '#6f9a8a' // dull (desaturated) emerald for non-primary centers
 
 /**
  * The flood choropleth. Barangays are filled by their joined risk category
@@ -112,6 +112,14 @@ export function RiskMap({
     const [loaded, setLoaded] = useState(false)
     const fittedRef = useRef(false)
     const centerCircles = useMemo(() => centerRadiusCollection(centers), [centers])
+    // Markers paint in render order, so draw secondary centers first and primary ones last (on top).
+    const orderedCenters = useMemo(
+        () =>
+            [...(centers?.features ?? [])].sort(
+                (a, b) => Number(a.properties.is_primary !== false) - Number(b.properties.is_primary !== false),
+            ),
+        [centers],
+    )
 
     // Frame the whole city once, as soon as both the style and the boundaries
     // are ready (either can win the race: boundaries are persisted, the style
@@ -266,7 +274,7 @@ export function RiskMap({
                     </GeoJSONSource>
                 ) : null}
 
-                {centers?.features.map((f) => (
+                {orderedCenters.map((f) => (
                     <Marker key={f.properties.id} lngLat={f.geometry.coordinates as [number, number]} anchor="center">
                         <View
                             style={[

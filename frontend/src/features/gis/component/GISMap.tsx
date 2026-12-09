@@ -16,6 +16,7 @@ import BarangayChoropleth from './BarangayChoropleth'
 import BarangayTooltip from './BarangayTooltip'
 import HazardZoneLayer from './HazardZoneLayer'
 import EvacuationLayer from '../poi/EvacuationLayer'
+import OwnBarangayPin from './OwnBarangayPin'
 import FocusCenter from '../poi/FocusCenter'
 import EvacuationPingLayer from '@/features/evacuation/map/EvacuationPingLayer'
 import EvacuationPulseLayer from '@/features/evacuation/map/EvacuationPulseLayer'
@@ -255,6 +256,7 @@ const GISMap = ({
                     visible={layers.underEvacuation}
                     draft={radiusActive && radiusPoint ? { ...radiusPoint, radiusM } : null}
                 />
+                <OwnBarangayPin data={data} />
                 {radiusActive && <MapPlacementClick onPlace={setRadiusPoint} />}
                 {radiusActive && radiusPoint && (
                     <MapMarker longitude={radiusPoint.lng} latitude={radiusPoint.lat}>
