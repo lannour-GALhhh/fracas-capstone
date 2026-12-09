@@ -1,6 +1,7 @@
 import React, {useState, useEffect, useCallback} from 'react'
 import { AxiosError } from 'axios'
 import tokenService from '@/app/tokenService'
+import { queryClient } from '@/app/queryClient'
 import { loginRequest, refreshRequest } from '@/app/authRequests'
 import { decodeJwt, type UserRole } from '@/app/decodeJwt'
 import type { Login, AuthContextType } from '../types/authTypes'
@@ -21,6 +22,7 @@ export const AuthProvider = ({children}: {children: React.ReactNode}) => {
 
     const clearAuth = useCallback((): void => {
         tokenService.clear();
+        queryClient.clear(); // drop the previous account's cached data
         setRole('resident');
         setAuthenticated(false);
     }, []);
@@ -49,7 +51,9 @@ export const AuthProvider = ({children}: {children: React.ReactNode}) => {
         setError(null);
 
         try {
-            applyAccess(await loginRequest(credentials));
+            const access = await loginRequest(credentials);
+            queryClient.clear(); // never reuse another account's cache
+            applyAccess(access);
         } catch (error) {
             setError(error as AxiosError);
             throw error;

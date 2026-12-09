@@ -39,9 +39,10 @@ import { cn } from '@/common/utils/utils'
 import ErrorState from '@/common/components/ErrorState'
 import { getPageItems } from '@/common/utils/pageItems'
 import { useBarangays } from '@/features/gis/hooks/useBarangays'
+import { useBarangayScope } from '@/features/auth/hooks/useBarangayScope'
 import { useFloodEvents } from '../hooks/useFloodEvents'
 import { SEVERITY_COLORS, SEVERITY_LABELS, SEVERITY_FILTERS } from '../constants/floodEvents'
-import BarangayMultiSelect from './BarangayMultiSelect'
+import BarangayFilter from './BarangayFilter'
 import ArchivedEventsDialog from './ArchivedEventsDialog'
 import FloodEventForm from './FloodEventForm'
 import UndoDeleteBanner from './UndoDeleteBanner'
@@ -49,7 +50,6 @@ import ExportFloodHistoryButton from '../report/ExportFloodHistoryButton'
 import type { FloodSeverity } from '../types/api'
 
 const PAGE_SIZE = 25
-const COLS = 6
 
 const SeverityCell = ({ severity }: { severity: FloodSeverity }) => (
     <span className='flex items-center gap-2'>
@@ -82,15 +82,21 @@ const FloodHistory = () => {
     const navigate = useNavigate()
     const { isOperator } = useAuth()
     const reduce = useReducedMotion()
+    const { scope } = useBarangayScope()
+    // Barangay-based accounts only ever see their own barangay: the filter is
+    // fixed and the Barangay column is redundant.
+    const scoped = scope !== null
+    const COLS = scoped ? 5 : 6
     const [page, setPage] = useState(1)
 
     // All filters are URL-driven so they're shareable and the map panel can deep-link.
     const [searchParams, setSearchParams] = useSearchParams()
     const barangayParam = searchParams.get('barangay')
-    const barangayIds = (barangayParam ?? '')
+    const paramIds = (barangayParam ?? '')
         .split(',')
         .map(Number)
         .filter((n) => Number.isInteger(n) && n > 0)
+    const barangayIds = scope ? [...scope] : paramIds
     const severity = (searchParams.get('severity') ?? 'all') as FloodSeverity | 'all'
     const after = searchParams.get('after')
     const before = searchParams.get('before')
@@ -131,7 +137,7 @@ const FloodHistory = () => {
             before: r?.to ? toDay(r.to) : undefined,
         })
 
-    const hasFilters = severity !== 'all' || barangayIds.length > 0 || after != null || before != null
+    const hasFilters = severity !== 'all' || paramIds.length > 0 || after != null || before != null
     const rangeLabel =
         range?.from && range?.to
             ? `${format(range.from, 'LLL d')} – ${format(range.to, 'LLL d, y')}`
@@ -200,8 +206,7 @@ const FloodHistory = () => {
             )}
 
             <Card size='sm' className='flex flex-row items-center gap-2 my-4'>
-                <BarangayMultiSelect
-                    options={barangayOptions}
+                <BarangayFilter
                     value={barangayIds}
                     onConfirm={(ids) => patchParams({ barangay: ids.join(',') || undefined })}
                 />
@@ -276,7 +281,7 @@ const FloodHistory = () => {
                 <TableHeader className='bg-accent'>
                     <TableRow>
                         <TableHead>Date</TableHead>
-                        <TableHead>Barangay</TableHead>
+                        {!scoped && <TableHead>Barangay</TableHead>}
                         <TableHead>Severity</TableHead>
                         <TableHead>Flood Depth</TableHead>
                         <TableHead>Source</TableHead>
@@ -327,12 +332,27 @@ const FloodHistory = () => {
                                 className='whitespace-nowrap'
                                 title={new Date(e.occurred_at).toLocaleString()}
                             >
-                                {format(new Date(e.occurred_at), 'LLL dd, y')}
+                                {scoped ? (
+                                    <span className='flex items-center gap-2'>
+                                        {format(new Date(e.occurred_at), 'LLL dd, y')}
+                                        {!e.is_confirmed && (
+                                            <Badge
+                                                variant='outline'
+                                                className='border-amber-500/40 text-amber-600'
+                                            >
+                                                Unconfirmed
+                                            </Badge>
+                                        )}
+                                    </span>
+                                ) : (
+                                    format(new Date(e.occurred_at), 'LLL dd, y')
+                                )}
                             </TableCell>
-                            <TableCell className='font-medium'>
-                                <span className='flex items-center gap-2'>
-                                    {e.barangay_name}
-                                    {!e.is_confirmed && (
+                            {!scoped && (
+                                <TableCell className='font-medium'>
+                                    <span className='flex items-center gap-2'>
+                                        {e.barangay_name}
+                                        {!e.is_confirmed && (
                                         <Badge
                                             variant='outline'
                                             className='border-amber-500/40 text-amber-600'
@@ -340,8 +360,9 @@ const FloodHistory = () => {
                                             Unconfirmed
                                         </Badge>
                                     )}
-                                </span>
-                            </TableCell>
+                                    </span>
+                                </TableCell>
+                            )}
                             <TableCell>
                                 <SeverityCell severity={e.severity} />
                             </TableCell>

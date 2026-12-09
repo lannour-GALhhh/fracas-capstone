@@ -35,11 +35,12 @@ import type { UserStatus } from '@/features/admin/types/user'
 import AccountAvatar from './AccountAvatar'
 import AccountRowActions from './AccountRowActions'
 import AccountDetailDialog from './AccountDetailDialog'
+import { useBarangayOptions } from '../hooks/useBarangayOptions'
 import { useAdminUsers } from '@/features/admin/hooks/useAdminUsers'
 import type { ConsoleRole } from '@/features/admin/types/user'
 
 const PAGE_SIZE = 25
-const COLS = 8
+const COLS = 9
 
 /** Operator/admin accounts only; residents are excluded server-side. */
 const UsersTable = () => {
@@ -47,13 +48,17 @@ const UsersTable = () => {
     const [search, setSearch] = useState('')
     const [role, setRole] = useState<ConsoleRole | 'all'>('all')
     const [status, setStatus] = useState<'all' | UserStatus>('all')
+    const [barangay, setBarangay] = useState<number | 'all'>('all')
     const [page, setPage] = useState(1)
+    const barangayOptions = useBarangayOptions()
+    const barangayName = (id: number) => barangayOptions.find((o) => o.id === id)?.name ?? `#${id}`
 
     const filters = {
         page,
         ...(search.trim() && { search: search.trim() }),
         ...(role !== 'all' && { role }),
         ...(status !== 'all' && { status }),
+        ...(barangay !== 'all' && { barangay }),
     }
     const { data, isLoading, isError } = useAdminUsers(filters)
 
@@ -110,7 +115,26 @@ const UsersTable = () => {
                     </SelectContent>
                 </Select>
 
-                {(search.trim() || role !== 'all' || status !== 'all') && (
+                <Select
+                    value={String(barangay)}
+                    onValueChange={(v) => resetTo(setBarangay)(v === 'all' ? 'all' : Number(v))}
+                >
+                    <SelectTrigger className='w-48'>
+                        <SelectValue>
+                            {(v) => (v === 'all' ? 'All barangays' : barangayName(Number(v)))}
+                        </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                        <SelectItem value='all'>All barangays</SelectItem>
+                        {barangayOptions.map((o) => (
+                            <SelectItem key={o.id} value={String(o.id)}>
+                                {o.name}
+                            </SelectItem>
+                        ))}
+                    </SelectContent>
+                </Select>
+
+                {(search.trim() || role !== 'all' || status !== 'all' || barangay !== 'all') && (
                     <Button
                         size='sm'
                         variant='ghost'
@@ -119,6 +143,7 @@ const UsersTable = () => {
                             setSearch('')
                             setRole('all')
                             setStatus('all')
+                            setBarangay('all')
                             setPage(1)
                         }}
                     >
@@ -134,6 +159,7 @@ const UsersTable = () => {
                         <TableHead>Name</TableHead>
                         <TableHead>Username</TableHead>
                         <TableHead>Role</TableHead>
+                        <TableHead>Barangay</TableHead>
                         <TableHead>Contact No.</TableHead>
                         <TableHead>Email</TableHead>
                         <TableHead>Status</TableHead>
@@ -177,6 +203,11 @@ const UsersTable = () => {
                             <TableCell className='py-2 text-black/60'>{u.username}</TableCell>
                             <TableCell>
                                 <RoleBadge role={u.role} />
+                            </TableCell>
+                            <TableCell className='py-2 text-black/60'>
+                                {u.role === 'admin' || u.barangays.length === 0
+                                    ? 'All barangays'
+                                    : u.barangays.map(barangayName).join(', ')}
                             </TableCell>
                             <TableCell className='py-2 text-black/60'>
                                 {u.phone_number || '—'}

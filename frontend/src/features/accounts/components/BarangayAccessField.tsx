@@ -1,6 +1,6 @@
 import { Button } from '@/common/ui/button'
 import { Field, FieldDescription, FieldLabel } from '@/common/ui/field'
-import BarangayMultiSelect from '@/features/history/component/BarangayMultiSelect'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/common/ui/select'
 import { useBarangayOptions } from '../hooks/useBarangayOptions'
 
 interface Props {
@@ -11,7 +11,7 @@ interface Props {
     error?: string
 }
 
-/** Chooses whether an account acts in all barangays or only specific ones. */
+/** Chooses whether an account acts in all barangays or in exactly one. */
 const BarangayAccessField = ({ restricted, ids, onChange, error }: Props) => {
     const options = useBarangayOptions()
     return (
@@ -30,17 +30,27 @@ const BarangayAccessField = ({ restricted, ids, onChange, error }: Props) => {
                     variant={restricted ? 'default' : 'outline'}
                     onClick={() => onChange(true, ids)}
                 >
-                    Specific barangays
+                    One barangay
                 </Button>
             </div>
             {restricted && (
-                <BarangayMultiSelect
-                    options={options}
-                    value={ids}
-                    placeholder='Select barangays'
-                    className='w-full'
-                    onConfirm={(next) => onChange(true, next)}
-                />
+                <Select
+                    value={ids[0] != null ? String(ids[0]) : null}
+                    onValueChange={(v) => v && onChange(true, [Number(v)])}
+                >
+                    <SelectTrigger className='w-full'>
+                        <SelectValue placeholder='Select a barangay'>
+                            {(v) => options.find((o) => String(o.id) === v)?.name ?? 'Select a barangay'}
+                        </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                        {options.map((o) => (
+                            <SelectItem key={o.id} value={String(o.id)}>
+                                {o.name}
+                            </SelectItem>
+                        ))}
+                    </SelectContent>
+                </Select>
             )}
             {error && <FieldDescription className='text-destructive'>{error}</FieldDescription>}
         </Field>

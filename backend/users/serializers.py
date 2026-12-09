@@ -20,6 +20,13 @@ class OperatorSerializer(serializers.ModelSerializer):
         return user.get_full_name() or user.get_username()
 
 
+def _single_barangay(value):
+    """An account is responsible for at most one barangay."""
+    if len(value) > 1:
+        raise serializers.ValidationError("Assign at most one barangay to an account.")
+    return value
+
+
 class AdminUserSerializer(serializers.ModelSerializer):
     """Full user record for the admin console: profile + role/status flags."""
 
@@ -29,6 +36,8 @@ class AdminUserSerializer(serializers.ModelSerializer):
     barangays = serializers.PrimaryKeyRelatedField(
         many=True, queryset=Barangay.objects.all(), required=False
     )
+
+    validate_barangays = staticmethod(_single_barangay)
 
     class Meta:
         model = User
@@ -104,6 +113,8 @@ class AdminUserCreateSerializer(serializers.ModelSerializer):
             "first_name": {"required": True, "allow_blank": False},
             "last_name": {"required": True, "allow_blank": False},
         }
+
+    validate_barangays = staticmethod(_single_barangay)
 
     def validate_email(self, value):
         if User.objects.filter(email__iexact=value).exists():

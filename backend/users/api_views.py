@@ -76,7 +76,11 @@ class AdminUserViewSet(
     """Accounts: list/create/edit **console** accounts (deactivate, never delete)."""
 
     permission_classes = [IsAdmin]
-    queryset = User.objects.filter(CONSOLE_ACCOUNT).order_by("-date_joined")
+    queryset = (
+        User.objects.filter(CONSOLE_ACCOUNT)
+        .prefetch_related("barangays")
+        .order_by("-date_joined")
+    )
     http_method_names = ["get", "post", "patch", "head", "options"]
 
     def get_serializer_class(self):
@@ -127,6 +131,10 @@ class AdminUserViewSet(
             qs = qs.filter(is_active=True, is_activated=False)
         elif status == "active":
             qs = qs.filter(is_active=True, is_activated=True)
+
+        barangay = params.get("barangay")
+        if barangay and barangay.isdigit():
+            qs = qs.filter(barangays__id=int(barangay), is_staff=False, is_superuser=False)
 
         is_active = params.get("is_active")
         if is_active is not None:
