@@ -195,7 +195,7 @@ const GISMap = ({
                 onDone={endMass}
             />
 
-            <Map ref={mapRef} center={[122.07, 6.92]} zoom={11} theme='light'>
+            <Map ref={mapRef} className='isolate' center={[122.07, 6.92]} zoom={11} theme='light'>
                 <MapControls
                     position='bottom-left'
                     showFullscreen={true}
