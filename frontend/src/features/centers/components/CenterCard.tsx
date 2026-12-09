@@ -20,6 +20,7 @@ import ImageLightbox from '@/common/components/ImageLightbox'
 import ConfirmDialog from '@/features/admin/components/ConfirmDialog'
 import { useArchiveEvacuationCenter } from '@/features/gis/poi/usePoi'
 import type { EvacuationProperties } from '@/features/gis/poi/types'
+import { useBarangayScope } from '@/features/auth/hooks/useBarangayScope'
 import CenterFormDialog from './CenterFormDialog'
 
 type EvacFeature = Feature<Point, EvacuationProperties>
@@ -45,6 +46,10 @@ const InfoRow = ({
 /** Wide card: main photo on the left half, details + actions on the right half. */
 const CenterCard = ({ center, highlighted = false }: { center: EvacFeature; highlighted?: boolean }) => {
     const navigate = useNavigate()
+    // Centers in other barangays stay visible but can't be changed from this account.
+    const { canAct } = useBarangayScope()
+    const locked = !canAct(center.properties.barangay)
+    const lockedTitle = locked ? 'Outside your assigned barangays' : undefined
     const del = useArchiveEvacuationCenter()
     const [viewing, setViewing] = useState<number | null>(null)
     const [lng, lat] = center.geometry.coordinates
@@ -143,6 +148,8 @@ const CenterCard = ({ center, highlighted = false }: { center: EvacFeature; high
                             <Button
                                 size='sm'
                                 variant='ghost'
+                                disabled={locked}
+                                title={lockedTitle}
                                 className='text-destructive hover:text-destructive'
                             >
                                 <Archive />
@@ -153,7 +160,7 @@ const CenterCard = ({ center, highlighted = false }: { center: EvacFeature; high
                     <CenterFormDialog
                         center={center}
                         trigger={
-                            <Button size='sm' variant='outline'>
+                            <Button size='sm' variant='outline' disabled={locked} title={lockedTitle}>
                                 <Pencil />
                                 Edit
                             </Button>

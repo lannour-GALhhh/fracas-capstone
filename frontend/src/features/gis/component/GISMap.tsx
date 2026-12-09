@@ -3,6 +3,8 @@ import { affectedBarangays } from '@/features/evacuation/utils/affected'
 import { MapPin } from 'lucide-react'
 import { Map, MapControls, MapMarker, MarkerContent, useMap, type MapRef } from '@/common/ui/map'
 import { useAuth } from '@/features/auth/context/useAuth'
+import { toast } from 'sonner'
+import { useBarangayScope } from '@/features/auth/hooks/useBarangayScope'
 import MassEvacuationDialog from '@/features/evacuation/component/MassEvacuationDialog'
 import MassEvacuationControls from './MassEvacuationControls'
 import RadiusEvacuationButton from './RadiusEvacuationButton'
@@ -89,6 +91,7 @@ const GISMap = ({
     const [hoveredId, setHoveredId] = useState<number | null>(null)
     const mapRef = useRef<MapRef>(null)
     const { isOperator: isOperatorRole } = useAuth()
+    const { canAct } = useBarangayScope()
     const isOperator = isOperatorRole && !simulating
     const [massActive, setMassActive] = useState(false)
     const [massIds, setMassIds] = useState<number[]>([])
@@ -105,9 +108,15 @@ const GISMap = ({
     const toggleMass = useCallback(
         (id: number | null) => {
             if (id == null) return
+            if (!canAct(id)) {
+                toast.error('Outside your assigned barangays', {
+                    description: 'You can only evacuate barangays assigned to your account.',
+                })
+                return
+            }
             setMassIds((ids) => (ids.includes(id) ? ids.filter((i) => i !== id) : [...ids, id]))
         },
-        [],
+        [canAct],
     )
 
     const endMass = () => {

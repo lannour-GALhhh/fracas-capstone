@@ -96,7 +96,7 @@ class BarangayScopeTests(APITestCase):
         self.client.force_authenticate(self.scoped)
         self.assertEqual(
             self.client.patch(reverse("evacuation-center-detail", args=[center.pk]), {"name": "x"}, format="json").status_code,
-            404,
+            403,
         )
         resp = self.client.post(
             reverse("evacuation-center-list"),
@@ -158,10 +158,12 @@ class ScopedReadTests(APITestCase):
         rows = self.client.get(reverse("flood-event-list")).data
         rows = rows["results"] if isinstance(rows, dict) else rows
         self.assertEqual({r["barangay"]["id"] if isinstance(r["barangay"], dict) else r["barangay"] for r in rows}, {self.mine.id})
-        active = self.client.get(reverse("evacuation-active")).data
+        everything = self.client.get(reverse("evacuation-active")).data
+        self.assertEqual(len(everything), 2)  # the map keeps the full picture
+        active = self.client.get(reverse("evacuation-active"), {"mine": "true"}).data
         self.assertEqual([e["barangay"]["id"] for e in active], [self.mine.id] if active else [])
         centers = self.client.get(reverse("evacuation-center-list")).data
-        self.assertEqual([f["properties"]["name"] for f in centers["features"]], ["Mine"])
+        self.assertEqual(len(centers["features"]), 2)  # centers stay visible on the map
 
 
 def make_block(name, code, west):
@@ -197,7 +199,7 @@ class RadiusNeighborRuleTests(APITestCase):
     def test_over_forty_percent_in_neighbor_rejected(self):
         data = self._post(122.1, 5000).data
         self.assertFalse(data["allowed"])
-        self.assertIn("limit", data["error"])
+        self.assertIn("neighboring", data["error"])
         resp = self._post(122.1, 5000, name="declare")
         self.assertEqual(resp.status_code, 400)
         self.assertEqual(resp.data["code"], "radius_out_of_scope")
@@ -209,3 +211,9 @@ class RadiusNeighborRuleTests(APITestCase):
         op = User.objects.create_user("open", password="pw", is_operator=True)
         self.client.force_authenticate(op)
         self.assertTrue(self._post(122.1, 5000).data["allowed"])
+
+    def test_majority_must_be_in_own_barangay(self):
+        # Mostly over open sea west of the assigned block: assigned share <= 50%.
+        data = self._post(121.99, 5000).data
+        self.assertFalse(data["allowed"], data)
+        self.assertIn("Most of the evacuation radius", data["error"])

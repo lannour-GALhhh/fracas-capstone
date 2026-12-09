@@ -3,6 +3,7 @@ import { Badge } from '@/common/ui/badge'
 import { Button } from '@/common/ui/button'
 import { Card } from '@/common/ui/card'
 import { Input } from '@/common/ui/input'
+import { useBarangayScope } from '@/features/auth/hooks/useBarangayScope'
 import { useDeclareRadiusEvacuation, useRadiusPreview } from '../hooks/useRadiusEvacuations'
 import { MAX_RADIUS_M, MIN_RADIUS_M } from '../types/radius'
 
@@ -39,7 +40,9 @@ const RadiusEvacuationPanel = ({
     // Server verdict on this account's barangay scope (always "allowed" when unrestricted).
     const scopeError = preview.data && !preview.data.allowed ? preview.data.error : null
     const shown = preview.data?.barangays ?? barangays
-    const neighbor = preview.data?.barangays.some((b) => b.role !== 'assigned') ? preview.data : null
+    // Only accounts limited to some barangays have an overlap budget.
+    const { scope } = useBarangayScope()
+    const overlap = scope && point ? preview.data : null
 
     return (
         <Card className='w-80 gap-3 p-4 shadow-lg'>
@@ -116,11 +119,28 @@ const RadiusEvacuationPanel = ({
                 </div>
             )}
 
-            {neighbor && (
-                <p className='text-muted-foreground text-xs'>
-                    Neighbouring barangays: {Math.round(neighbor.neighbor_share * 100)}% of the circle
-                    (limit {Math.round(neighbor.limit * 100)}%).
-                </p>
+            {overlap && (
+                <div
+                    className='flex flex-col gap-1.5 opacity-70'
+                    role='progressbar'
+                    aria-label='Evacuation Overlap'
+                    aria-valuemin={0}
+                    aria-valuemax={Math.round(overlap.limit * 100)}
+                    aria-valuenow={Math.round(overlap.neighbor_share * 100)}
+                >
+                    <div className='text-muted-foreground flex items-center justify-between text-xs font-medium'>
+                        <span>Evacuation Overlap</span>
+                        <span className='tabular-nums'>
+                            {Math.round(overlap.neighbor_share * 100)}% / {Math.round(overlap.limit * 100)}%
+                        </span>
+                    </div>
+                    <div className='bg-muted h-2 w-full overflow-hidden rounded-full'>
+                        <div
+                            className='bg-muted-foreground/50 h-full rounded-full transition-[width]'
+                            style={{ width: `${Math.min(overlap.neighbor_share / overlap.limit, 1) * 100}%` }}
+                        />
+                    </div>
+                </div>
             )}
             {scopeError && (
                 <p role='alert' className='text-destructive flex items-start gap-1.5 text-xs'>

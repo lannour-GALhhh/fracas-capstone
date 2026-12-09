@@ -13,17 +13,19 @@ import {
 import { MAX_RADIUS_M, MIN_RADIUS_M } from '../types/radius'
 
 const radiusKeys = {
-    active: ['evacuation', 'radius', 'active'] as const,
+    active: (mine = false) =>
+        (mine ? ['evacuation', 'radius', 'active', 'mine'] : ['evacuation', 'radius', 'active']) as string[],
+    activeAll: ['evacuation', 'radius', 'active'] as const,
     history: ['evacuation', 'radius', 'history'] as const,
 }
 
 const REFRESH_MS = 30_000
 
-export const useRadiusEvacuations = () => {
+export const useRadiusEvacuations = (mine = false) => {
     const { isOperator } = useAuth()
     return useQuery({
-        queryKey: radiusKeys.active,
-        queryFn: getRadiusEvacuations,
+        queryKey: radiusKeys.active(mine),
+        queryFn: () => getRadiusEvacuations(mine),
         refetchInterval: REFRESH_MS,
         enabled: isOperator,
     })
@@ -37,7 +39,7 @@ export const useDeclareRadiusEvacuation = () => {
     return useMutation({
         mutationFn: declareRadiusEvacuation,
         onSuccess: (evac) => {
-            queryClient.invalidateQueries({ queryKey: radiusKeys.active })
+            queryClient.invalidateQueries({ queryKey: radiusKeys.activeAll })
             toast.success('Point evacuation declared', {
                 description: `${evac.radius_m.toLocaleString()} m around the marked point · ${
                     evac.barangays.map((b) => b.name).join(', ') || 'no barangay'
@@ -59,7 +61,7 @@ export const useStandDownRadiusEvacuation = () => {
     return useMutation({
         mutationFn: standDownRadiusEvacuation,
         onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: radiusKeys.active })
+            queryClient.invalidateQueries({ queryKey: radiusKeys.activeAll })
             queryClient.invalidateQueries({ queryKey: radiusKeys.history })
             toast.success('Point evacuation stood down')
         },

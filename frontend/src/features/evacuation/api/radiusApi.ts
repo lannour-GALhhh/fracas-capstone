@@ -6,8 +6,10 @@ import type {
     RadiusPreview,
 } from '../types/radius'
 
-export const getRadiusEvacuations = async (): Promise<RadiusEvacuation[]> => {
-    const { data } = await apiClient.get<RadiusEvacuation[]>('/api/evacuation/radius/')
+export const getRadiusEvacuations = async (mine = false): Promise<RadiusEvacuation[]> => {
+    const { data } = await apiClient.get<RadiusEvacuation[]>('/api/evacuation/radius/', {
+        params: mine ? { mine: true } : undefined,
+    })
     return data
 }
 

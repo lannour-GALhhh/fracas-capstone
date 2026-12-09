@@ -64,6 +64,7 @@ def check_scope(area, scope: set[int] | None) -> dict:
         return result
 
     assigned = [b for b in rows if b.id in scope]
+    assigned_share = 0.0
     # Neighbour = borders any assigned barangay (the assigned ones may lie outside the circle).
     assigned_geoms = [b.boundary for b in Barangay.objects.filter(id__in=scope).only("id", "boundary")]
     for b in sorted(rows, key=lambda b: b.name):
@@ -77,18 +78,21 @@ def check_scope(area, scope: set[int] | None) -> dict:
         result["barangays"].append({"id": b.id, "name": b.name, "role": role, "share": round(share, 4)})
         if role == "neighbor":
             result["neighbor_share"] += share
+        elif role == "assigned":
+            assigned_share += share
     result["neighbor_share"] = round(result["neighbor_share"], 4)
+    result["assigned_share"] = round(assigned_share, 4)
 
     blocked = [b["name"] for b in result["barangays"] if b["role"] == "blocked"]
     if not assigned:
         error = "The circle must cover part of one of your assigned barangays."
     elif blocked:
         error = "The circle reaches barangays that don't border yours: " + ", ".join(blocked) + "."
-    elif result["neighbor_share"] > NEIGHBOR_LIMIT:
-        error = (
-            f"{result['neighbor_share']:.0%} of the circle falls in neighbouring barangays; "
-            f"the limit is {NEIGHBOR_LIMIT:.0%}. Move the centre inward or reduce the radius."
-        )
+    elif result["neighbor_share"] >= NEIGHBOR_LIMIT:
+        error = "Too much neighboring barangays have been affected."
+    elif result["assigned_share"] <= 0.5:
+        error = "Most of the evacuation radius must be within your barangay."
+
     else:
         error = None
     result["allowed"] = error is None

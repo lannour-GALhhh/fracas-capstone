@@ -580,26 +580,33 @@ const Actions = ({ id, name }: { id: number; name: string }) => {
     const { data: evacuations } = useActiveEvacuations()
 
     const { canAct } = useBarangayScope()
-    // Operators act only in their assigned barangays; elsewhere there is nothing to click.
-    if (!isOperator || !canAct(id)) return null
+    if (!isOperator) return null
+    // Everyone sees the barangay; operators may only act in their assigned ones.
+    const locked = !canAct(id)
 
     const underEvacuation = (evacuations ?? []).some((e) => e.barangay.id === id)
 
     const tileClass = 'h-16 flex-1 flex-col gap-1 rounded-xl text-xs cursor-pointer'
 
     return (
-        <div className='grid grid-cols-1 gap-2'>
+        <div className='grid grid-cols-1 gap-2' title={locked ? 'Outside your assigned barangays' : undefined}>
             {underEvacuation ? (
                 <Button
                     variant='outline'
                     className={`${tileClass} text-destructive`}
+                    disabled={locked}
                     onClick={() => navigate('/evacuation')}
                 >
                     <EvacuationPingIcon className='size-4' />
                     Under evacuation
                 </Button>
             ) : (
-                <PingEvacuationDialog barangayId={id} barangayName={name} triggerClassName={tileClass} />
+                <PingEvacuationDialog
+                    barangayId={id}
+                    barangayName={name}
+                    triggerClassName={tileClass}
+                    disabled={locked}
+                />
             )}
         </div>
     )

@@ -29,7 +29,7 @@ class RadiusEvacuationsView(APIView):
         evacs = list(
             _scope_radius(
                 RadiusEvacuation.objects.filter(status=RadiusEvacuation.Status.ACTIVE),
-                request.user,
+                request.user if request.query_params.get("mine") == "true" else None,
             ).select_related("origin_barangay")
         )
         mine = dict(
