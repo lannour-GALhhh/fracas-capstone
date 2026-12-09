@@ -35,6 +35,67 @@ def affected_barangays(area) -> list[dict]:
     ]
 
 
+# A scoped account may touch immediate neighbouring barangays, but no more than
+# this share of the circle may fall inside them.
+NEIGHBOR_LIMIT = 0.40
+
+
+def _metric_area(geom) -> float:
+    return geom.transform(METRIC_SRID, clone=True).area
+
+
+def check_scope(area, scope: set[int] | None) -> dict:
+    """How a radius circle sits against an account's assigned barangays.
+
+    Unrestricted accounts (`scope` is None) are always allowed. Otherwise the
+    circle must overlap an assigned barangay, may only reach barangays that
+    border an assigned one, and at most NEIGHBOR_LIMIT of its area may lie in
+    those neighbours. Returns {allowed, error, neighbor_share, limit, barangays}
+    where each barangay carries its share of the circle and a role.
+    """
+    total = _metric_area(area) or 1.0
+    rows = list(Barangay.objects.filter(boundary__intersects=area).only("id", "name", "boundary"))
+    result = {"allowed": True, "error": None, "neighbor_share": 0.0, "limit": NEIGHBOR_LIMIT, "barangays": []}
+    if scope is None:
+        result["barangays"] = [
+            {"id": b.id, "name": b.name, "role": "assigned", "share": round(_metric_area(b.boundary.intersection(area)) / total, 4)}
+            for b in sorted(rows, key=lambda b: b.name)
+        ]
+        return result
+
+    assigned = [b for b in rows if b.id in scope]
+    # Neighbour = borders any assigned barangay (the assigned ones may lie outside the circle).
+    assigned_geoms = [b.boundary for b in Barangay.objects.filter(id__in=scope).only("id", "boundary")]
+    for b in sorted(rows, key=lambda b: b.name):
+        share = _metric_area(b.boundary.intersection(area)) / total
+        if b.id in scope:
+            role = "assigned"
+        elif any(b.boundary.intersects(g) for g in assigned_geoms):
+            role = "neighbor"
+        else:
+            role = "blocked"
+        result["barangays"].append({"id": b.id, "name": b.name, "role": role, "share": round(share, 4)})
+        if role == "neighbor":
+            result["neighbor_share"] += share
+    result["neighbor_share"] = round(result["neighbor_share"], 4)
+
+    blocked = [b["name"] for b in result["barangays"] if b["role"] == "blocked"]
+    if not assigned:
+        error = "The circle must cover part of one of your assigned barangays."
+    elif blocked:
+        error = "The circle reaches barangays that don't border yours: " + ", ".join(blocked) + "."
+    elif result["neighbor_share"] > NEIGHBOR_LIMIT:
+        error = (
+            f"{result['neighbor_share']:.0%} of the circle falls in neighbouring barangays; "
+            f"the limit is {NEIGHBOR_LIMIT:.0%}. Move the centre inward or reduce the radius."
+        )
+    else:
+        error = None
+    result["allowed"] = error is None
+    result["error"] = error
+    return result
+
+
 def _notify(barangays: list[dict], title: str, body: str, key: str) -> None:
     from users.services.notify import broadcast
 

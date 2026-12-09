@@ -37,3 +37,15 @@ def assert_barangay_access(user, *barangay_ids) -> None:
         return
     if not barangay_ids or any(b is None or int(b) not in scope for b in barangay_ids):
         raise PermissionDenied("You can only take actions in your assigned barangays.")
+
+
+def scope_queryset(queryset, user, field: str = "barangay_id"):
+    """Limit `queryset` to the barangays `user` is assigned to.
+
+    Unrestricted accounts (admins, operators with no assignment) get it back
+    untouched. `field` is the lookup path to the barangay id.
+    """
+    scope = user.barangay_scope()
+    if scope is None:
+        return queryset
+    return queryset.filter(**{f"{field}__in": scope})

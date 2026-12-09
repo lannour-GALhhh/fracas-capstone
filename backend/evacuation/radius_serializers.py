@@ -35,7 +35,13 @@ def evac_geography(evac) -> dict:
     }
 
 
-def point_history(params) -> list:
+def _scope_radius(qs, user):
+    """Scoped accounts see only the point evacuations that began in their barangays."""
+    scope = user.barangay_scope() if user is not None else None
+    return qs if scope is None else qs.filter(origin_barangay_id__in=scope)
+
+
+def point_history(params, user=None) -> list:
     """Stood-down point evacuations matching the history filters (same params as barangay ones)."""
     from django.utils.dateparse import parse_date, parse_datetime
 
@@ -49,6 +55,7 @@ def point_history(params) -> list:
     ids = [b for b in (params.get("barangay") or "").split(",") if b.strip().isdigit()]
     if ids:
         qs = qs.filter(origin_barangay_id__in=ids)
+    qs = _scope_radius(qs, user)
 
     def day(raw):
         if not raw:

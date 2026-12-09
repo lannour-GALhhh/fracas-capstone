@@ -5,7 +5,7 @@
  * barangays/snapshot/dam/centers with no network.
  */
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import { QueryClient } from '@tanstack/react-query'
+import { QueryClient, defaultShouldDehydrateQuery } from '@tanstack/react-query'
 import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persister'
 import { persistQueryClient } from '@tanstack/react-query-persist-client'
 
@@ -24,4 +24,12 @@ export const queryClient = new QueryClient({
 
 const persister = createAsyncStoragePersister({ storage: AsyncStorage })
 
-persistQueryClient({ queryClient, persister, maxAge: ONE_DAY })
+persistQueryClient({
+    queryClient,
+    persister,
+    maxAge: ONE_DAY,
+    dehydrateOptions: {
+        // Opt-out per query with `meta: { persist: false }` (e.g. data that lives in its own file).
+        shouldDehydrateQuery: (query) => defaultShouldDehydrateQuery(query) && query.meta?.persist !== false,
+    },
+})

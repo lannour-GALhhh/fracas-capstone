@@ -1,13 +1,15 @@
+import hashlib
 import json
 
 from django.contrib.gis.db.models.functions import AsGeoJSON
 from django.contrib.gis.geos import Polygon
 from django.contrib.gis.db.models import GeometryField
-from django.db.models import Count, Func, Value
+from django.db.models import Count, Func, Max, Value
 from django.http import HttpResponse
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import cache_page
 from rest_framework import viewsets
+from rest_framework.decorators import action
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
@@ -114,6 +116,19 @@ class HazardZoneListView(viewsets.ReadOnlyModelViewSet):
         )
         body = '{"type":"FeatureCollection","features":[%s]}' % features
         return HttpResponse(body, content_type="application/json")
+
+    @action(detail=False, methods=["get"])
+    def version(self, request):
+        """Fingerprint of the zone set, so clients can keep a local copy until it changes.
+
+        A susceptibility import replaces every row (fresh ``loaded_at``), so the row count and
+        newest ``loaded_at`` change exactly when the served geometry does. The precision is
+        folded in so a change to the payload format also invalidates client copies.
+        """
+        stats = BarangaySusceptibility.objects.aggregate(count=Count("id"), latest=Max("loaded_at"))
+        latest = stats["latest"].isoformat() if stats["latest"] else ""
+        raw = f"{stats['count']}|{latest}|{GEOJSON_PRECISION}"
+        return Response({"version": hashlib.sha1(raw.encode()).hexdigest()[:16]})
 
 
 class HighRiskStreetListView(viewsets.ReadOnlyModelViewSet):

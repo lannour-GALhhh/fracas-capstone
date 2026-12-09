@@ -21,6 +21,7 @@ import {
     DialogTrigger,
 } from '@/common/ui/dialog'
 import { useAuth } from '@/features/auth/context/useAuth'
+import { useBarangayScope } from '@/features/auth/hooks/useBarangayScope'
 import PingEvacuationDialog from '@/features/evacuation/component/PingEvacuationDialog'
 import { EvacuationPingIcon } from '@/features/evacuation/component/EvacuationPingIcon'
 import { useActiveEvacuations } from '@/features/evacuation/hooks/useActiveEvacuations'
@@ -578,7 +579,9 @@ const Actions = ({ id, name }: { id: number; name: string }) => {
     const navigate = useNavigate()
     const { data: evacuations } = useActiveEvacuations()
 
-    if (!isOperator) return null
+    const { canAct } = useBarangayScope()
+    // Operators act only in their assigned barangays; elsewhere there is nothing to click.
+    if (!isOperator || !canAct(id)) return null
 
     const underEvacuation = (evacuations ?? []).some((e) => e.barangay.id === id)
 

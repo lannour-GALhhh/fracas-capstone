@@ -42,9 +42,7 @@ const BarangayAccessField = ({ restricted, ids, onChange, error }: Props) => {
                     onConfirm={(next) => onChange(true, next)}
                 />
             )}
-            <FieldDescription className={error ? 'text-destructive' : undefined}>
-                {error ?? 'Restricted accounts can only take actions (alerts, evacuations, flood records, centers) in their assigned barangays.'}
-            </FieldDescription>
+            {error && <FieldDescription className='text-destructive'>{error}</FieldDescription>}
         </Field>
     )
 }

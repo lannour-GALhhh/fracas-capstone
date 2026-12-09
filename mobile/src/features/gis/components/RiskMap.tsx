@@ -20,6 +20,7 @@ import { Icon, Text } from '@/common/ui'
 
 import { MAP_CENTER, MAP_PADDING, MAP_ZOOM, mapStyleFor } from '../constants/mapStyle'
 import { fillColorExpression } from '../constants/risk'
+import { susceptibilityColorExpression } from '../constants/susceptibility'
 import { collectionBounds } from '../utils/bounds'
 import { type Bounds, type Size, placeGuide } from '../utils/guide'
 import { NearestCenterGuide } from './NearestCenterGuide'
@@ -56,6 +57,8 @@ interface Props {
     radiusEvacuations?: RadiusEvacuation[]
     /** Nearest evacuation center to guide the resident to; null hides the guide. */
     guideTarget?: GuideTarget | null
+    /** `file://` URI of the cached susceptibility zones; null hides the layer. */
+    hazardZonesUri?: string | null
 }
 
 export interface GuideTarget {
@@ -98,6 +101,7 @@ export function RiskMap({
     focus = null,
     radiusEvacuations = [],
     guideTarget = null,
+    hazardZonesUri = null,
 }: Props) {
     const theme = useTheme()
     const { scheme } = theme
@@ -205,7 +209,8 @@ export function RiskMap({
                         <Layer
                             id="barangay-fill"
                             type="fill"
-                            paint={{ 'fill-color': fillColorExpression, 'fill-opacity': 0.7 }}
+                            // Thinned while the zones show, so the barangays read as an outline overlay (web parity).
+                            paint={{ 'fill-color': fillColorExpression, 'fill-opacity': hazardZonesUri ? 0.15 : 0.7 }}
                         />
                         <Layer
                             id="barangay-line"
@@ -220,6 +225,18 @@ export function RiskMap({
                                 'line-color': scheme === 'dark' ? '#ffffff' : '#0a0a0a',
                                 'line-width': 3,
                             }}
+                        />
+                    </GeoJSONSource>
+                ) : null}
+
+                {/* A URI, not an object: MapLibre reads and tiles the file natively, off the JS thread. */}
+                {hazardZonesUri && data ? (
+                    <GeoJSONSource id="hazard-zones" data={hazardZonesUri}>
+                        <Layer
+                            id="hazard-zone-fill"
+                            type="fill"
+                            afterId="barangay-fill"
+                            paint={{ 'fill-color': susceptibilityColorExpression, 'fill-opacity': 0.6 }}
                         />
                     </GeoJSONSource>
                 ) : null}

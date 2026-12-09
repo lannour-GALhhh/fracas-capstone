@@ -18,7 +18,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from poi.views import is_operator_user
-from users.permissions import IsAdmin, IsOperator, assert_barangay_access
+from users.permissions import IsAdmin, IsOperator, assert_barangay_access, scope_queryset
 
 from .models import AutoDetectConfig, FloodEvent, FloodEventChange, FloodEventReport, ReportStatus
 from .serializers import (
@@ -76,7 +76,7 @@ class FloodEventListView(_OperatorWriteMixin, ListCreateAPIView):
             queryset = queryset.filter(occurred_at__date__gte=after)
         if before := _parse_dt(params.get("occurred_before")):
             queryset = queryset.filter(occurred_at__date__lte=before)
-        return queryset
+        return scope_queryset(queryset, self.request.user)
 
     def get_serializer_class(self):
         return FloodEventSerializer if self.request.method in SAFE_METHODS else FloodEventWriteSerializer
@@ -88,6 +88,9 @@ class FloodEventListView(_OperatorWriteMixin, ListCreateAPIView):
 
 class FloodEventDetailView(_OperatorWriteMixin, RetrieveUpdateDestroyAPIView):
     queryset = _live_qs().prefetch_related("timeline")
+
+    def get_queryset(self):
+        return scope_queryset(super().get_queryset(), self.request.user)
 
     def get_serializer_class(self):
         return FloodEventDetailSerializer if self.request.method in SAFE_METHODS else FloodEventWriteSerializer
@@ -117,8 +120,10 @@ class FloodEventChangesView(ListAPIView):
     pagination_class = None
 
     def get_queryset(self):
-        return FloodEventChange.objects.filter(
-            flood_event_id=self.kwargs["pk"]
+        return scope_queryset(
+            FloodEventChange.objects.filter(flood_event_id=self.kwargs["pk"]),
+            self.request.user,
+            "flood_event__barangay_id",
         ).select_related("editor")
 
 
@@ -256,8 +261,12 @@ class FloodEventReportsView(_OperatorWriteMixin, ListCreateAPIView):
 
     def get_queryset(self):
         return (
-            FloodEventReport.objects.filter(
-                flood_event_id=self.kwargs["pk"], status=ReportStatus.VERIFIED
+            scope_queryset(
+                FloodEventReport.objects.filter(
+                    flood_event_id=self.kwargs["pk"], status=ReportStatus.VERIFIED
+                ),
+                self.request.user,
+                "flood_event__barangay_id",
             )
             .select_related("reporter", "barangay", "reviewed_by")
             .prefetch_related("images")
@@ -299,6 +308,7 @@ class FloodReportListCreateView(ListCreateAPIView):
         queryset = _REPORT_QS.order_by("-created_at")
         if not is_operator_user(user):
             return queryset.filter(reporter=user)
+        queryset = scope_queryset(queryset, user)
         if (status_ := params.get("status")) in ReportStatus.values:
             queryset = queryset.filter(status=status_)
         ids = [b for b in (params.get("barangay") or "").split(",") if b.strip().isdigit()]

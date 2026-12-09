@@ -60,3 +60,45 @@ class HazardZoneApiTests(APITestCase):
     def test_malformed_bbox_is_400(self):
         self.client.force_authenticate(self.user)
         self.assertEqual(self.client.get(reverse("hazard-zone-list"), {"bbox": "a,b"}).status_code, 400)
+
+
+class HazardZoneVersionTests(APITestCase):
+    def setUp(self):
+        self.barangay = Barangay.objects.create(
+            name="Tumaga", code="T1", province_code="PH0907332", boundary=SQUARE
+        )
+        self.user = get_user_model().objects.create_user("resident", password="pw")
+        self.url = reverse("hazard-zone-version")
+
+    def _zone(self, level="high"):
+        return BarangaySusceptibility.objects.create(
+            barangay=self.barangay, level=level, geom=SQUARE, geom_simplified=SQUARE,
+            area_sqm=1.0, source_flood_value=4.0,
+        )
+
+    def _version(self):
+        resp = self.client.get(self.url)
+        self.assertEqual(resp.status_code, 200)
+        return resp.json()["version"]
+
+    def test_requires_authentication(self):
+        self.assertEqual(self.client.get(self.url).status_code, 401)
+
+    def test_stable_until_zones_change(self):
+        self.client.force_authenticate(self.user)
+        self._zone()
+        first = self._version()
+        self.assertEqual(first, self._version())
+        self._zone("low")  # a re-import adds/replaces rows
+        self.assertNotEqual(first, self._version())
+
+    def test_reimport_with_same_count_changes_version(self):
+        self.client.force_authenticate(self.user)
+        zone = self._zone()
+        before = self._version()
+        zone.save()  # an import rewrites rows, bumping loaded_at
+        self.assertNotEqual(before, self._version())
+
+    def test_empty_set_has_a_version(self):
+        self.client.force_authenticate(self.user)
+        self.assertTrue(self._version())
