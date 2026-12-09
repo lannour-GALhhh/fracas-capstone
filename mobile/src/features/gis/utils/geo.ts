@@ -55,6 +55,21 @@ export const nearestCenter = (
     return best
 }
 
+/** The evacuation center whose own radius (default `fallbackRadiusM`) contains the point, closest first. */
+export const centerContaining = (
+    { lng, lat }: LngLat,
+    centers: EvacuationCenterFeature[] | undefined,
+    fallbackRadiusM: number,
+): NearestCenter | null => {
+    let best: NearestCenter | null = null
+    for (const center of centers ?? []) {
+        const km = distance([lng, lat], center.geometry.coordinates, { units: 'kilometers' })
+        if (km * 1000 > (center.properties.radius_m ?? fallbackRadiusM)) continue
+        if (!best || km < best.distanceKm) best = { center, distanceKm: km }
+    }
+    return best
+}
+
 /** Resolve the home barangay feature by name (case/space-insensitive). */
 export const barangayByName = (
     features: RiskFeatureCollection | null,

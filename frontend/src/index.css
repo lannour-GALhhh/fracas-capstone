@@ -127,6 +127,10 @@
   html {
     @apply font-sans;
     }
+  /* Marker popups/tooltips must sit above every marker (markers use z-0..z-30). */
+  .maplibregl-popup {
+    z-index: 40;
+    }
   .maplibregl-popup-content {
     @apply bg-transparent! shadow-none! p-0! rounded-none!;
     }
