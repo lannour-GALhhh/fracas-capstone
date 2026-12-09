@@ -27,7 +27,7 @@ export interface MyEvacuation {
     zones: EvacuationZone[]
     opened_at: string
     my_status: EvacuationStatusValue | null
-    /** How `safe` was reached; only `left_zone` reverts if the resident re-enters. */
+    /** How `safe` was reached; only manual (empty) is sticky; center/left_zone revert when the resident moves back. */
     my_resolved_via?: ResolvedVia | '' | null
 }
 

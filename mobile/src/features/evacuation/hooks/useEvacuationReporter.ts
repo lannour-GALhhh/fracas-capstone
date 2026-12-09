@@ -42,9 +42,10 @@ const computeReport = (
 /**
  * Report this device's evacuation status as the resident moves, plus a manual
  * `markSafe()` for the banner button. Auto-reports at most once per distinct
- * derived status, so we never spam the endpoint. `safe` via a center (or the
- * manual button) is final; `safe` via "left the zone" reverts to `moving` if the
- * resident walks back into the barangay while the evacuation is still active.
+ * derived status, so we never spam the endpoint. Location-derived `safe` (inside a
+ * center's radius, or outside the evacuated barangay) is automatic and revoked
+ * (back to `moving`) when the resident leaves the center / re-enters the barangay
+ * while the evacuation is active. Only the manual button is final.
  */
 export const useEvacuationReporter = (
     evacuation: MyEvacuation | null,
@@ -64,11 +65,12 @@ export const useEvacuationReporter = (
     useEffect(() => {
         if (!evacuation || !coords) return
         const wasSafe = evacuation.my_status === 'safe'
-        // Safe at a center (or manually) is final; only "left the zone" can revert.
-        if (wasSafe && evacuation.my_resolved_via !== 'left_zone') return
+        // Only a manual "I've reached safety" (no resolved_via) is sticky; location-derived
+        // safe (at a center / left the zone) follows the resident and is revoked on return.
+        if (wasSafe && !evacuation.my_resolved_via) return
         const payload = computeReport(evacuation, coords, nearest, features)
-        // Already recorded safe and still safe: nothing to say.
-        if (wasSafe && payload.status === 'safe') {
+        // Already recorded safe the same way and still so: nothing to say.
+        if (wasSafe && payload.status === 'safe' && payload.resolved_via === evacuation.my_resolved_via) {
             lastSig.current = `${payload.evacuation_id}:safe:${payload.resolved_via ?? ''}`
             return
         }
