@@ -11,6 +11,8 @@ interface Props {
     nearest: NearestCenter | null
     onMarkSafe: () => void
     isReporting: boolean
+    /** False while the resident is still inside the barangay or a radius evacuation. */
+    canMarkSafe?: boolean
     locationEnabled: boolean
     /** The resident is in this barangay but outside every zone being evacuated. */
     outsideZones?: boolean
@@ -29,6 +31,7 @@ export function EvacuationBanner({
     nearest,
     onMarkSafe,
     isReporting,
+    canMarkSafe = true,
     locationEnabled,
     outsideZones = false,
 }: Props) {
@@ -90,11 +93,17 @@ export function EvacuationBanner({
                     Enable location to see your nearest center.
                 </Text>
             ) : null}
+            {!canMarkSafe ? (
+                <Text variant="caption" style={styles.whiteMuted}>
+                    Available once you are outside the evacuation barangay and any evacuation radius.
+                </Text>
+            ) : null}
             <Button
                 label="I've reached safety"
                 variant="secondary"
                 onPress={onMarkSafe}
                 loading={isReporting}
+                disabled={!canMarkSafe}
                 style={styles.action}
             />
         </Card>

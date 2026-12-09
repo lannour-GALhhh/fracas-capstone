@@ -11,14 +11,15 @@ import AccountAvatar from '@/features/accounts/components/AccountAvatar'
 import RoleBadge from '@/features/user/components/RoleBadge'
 import type { CurrentUser } from '@/features/user/types'
 import type { Role } from '@/common/types/Role'
+import logo from '@/assets/logo.png'
 
 
 
 const Title = ({title}: {title: string}) => {
     return (
-        <div className='flex items-center gap-1'>
-            <h1 className='font-semibold tracking-wide text-black/75'>{title}</h1>
-        </div>
+        <Link to='/' className='flex items-center gap-1'>
+            <img src={logo} alt={title} className='h-10 w-auto' />
+        </Link>
     )
 }
 
