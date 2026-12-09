@@ -85,10 +85,11 @@ class RadiusEvacuationTests(APITestCase):
         self.assertEqual(
             self.client.post(url, {"evacuation_id": evac_id, "status": "safe"}).status_code, 200
         )
-        # Safe is terminal: re-entering doesn't reopen it.
-        self.client.post(url, {"evacuation_id": evac_id, "status": "inside"})
-        self.assertEqual(RadiusEvacuationStatus.objects.get().status, "safe")
         self.assertEqual(self.client.get(reverse("radius-evacuations")).data[0]["my_status"], "safe")
+        # Not terminal: re-entering the radius flips them back to inside.
+        self.client.post(url, {"evacuation_id": evac_id, "status": "inside"})
+        self.assertEqual(RadiusEvacuationStatus.objects.get().status, "inside")
+        self.assertEqual(self.client.get(reverse("radius-evacuations")).data[0]["my_status"], "inside")
 
     def test_stand_down_freezes_counts_and_hides_from_active(self):
         evac_id = self._declare().data["id"]

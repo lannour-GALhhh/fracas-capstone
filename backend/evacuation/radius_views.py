@@ -114,13 +114,12 @@ class RadiusReportView(APIView):
                 status=http_status.HTTP_404_NOT_FOUND,
             )
         current = RadiusEvacuationStatus.objects.filter(evacuation=evac, user=request.user).first()
-        # "Evacuated" only counts for someone who was inside; "safe" is terminal.
+        # "Evacuated" only counts for someone who was inside. Not terminal:
+        # re-entering the radius flips safe back to inside.
         if d["status"] == "safe" and (current is None or current.status != "inside"):
             if current is None:
                 return Response({"detail": "Not inside the radius."}, status=http_status.HTTP_409_CONFLICT)
             return Response({"evacuation_id": evac.id, "status": current.status})
-        if current and current.status == "safe":
-            return Response({"evacuation_id": evac.id, "status": "safe"})
         RadiusEvacuationStatus.objects.update_or_create(
             evacuation=evac, user=request.user,
             defaults={"status": d["status"], "last_lat": d.get("lat"), "last_lng": d.get("lng")},

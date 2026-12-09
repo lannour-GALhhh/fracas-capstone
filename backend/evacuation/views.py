@@ -230,11 +230,11 @@ class MyEvacuationsView(APIView):
             .select_related("barangay")
             .order_by("-opened_at")
         )
-        my_status = {
-            s.evacuation_id: s.status
+        mine = {
+            s.evacuation_id: s
             for s in EvacuationStatus.objects.filter(
                 evacuation__in=evacs, user=request.user
-            ).only("evacuation_id", "status")
+            ).only("evacuation_id", "status", "resolved_via")
         }
         return Response(
             [
@@ -245,7 +245,8 @@ class MyEvacuationsView(APIView):
                     "trigger": e.trigger,
                     "zones": e.zones,
                     "opened_at": e.opened_at,
-                    "my_status": my_status.get(e.id),
+                    "my_status": mine[e.id].status if e.id in mine else None,
+                    "my_resolved_via": mine[e.id].resolved_via if e.id in mine else None,
                 }
                 for e in evacs
             ]

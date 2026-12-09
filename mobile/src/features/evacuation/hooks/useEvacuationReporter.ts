@@ -42,8 +42,9 @@ const computeReport = (
 /**
  * Report this device's evacuation status as the resident moves, plus a manual
  * `markSafe()` for the banner button. Auto-reports at most once per distinct
- * derived status, so we never spam the endpoint. Does nothing once the resident
- * is already `safe` (a terminal state for this evacuation).
+ * derived status, so we never spam the endpoint. `safe` via a center (or the
+ * manual button) is final; `safe` via "left the zone" reverts to `moving` if the
+ * resident walks back into the barangay while the evacuation is still active.
  */
 export const useEvacuationReporter = (
     evacuation: MyEvacuation | null,
@@ -61,8 +62,16 @@ export const useEvacuationReporter = (
     const { mutate } = mutation
 
     useEffect(() => {
-        if (!evacuation || !coords || evacuation.my_status === 'safe') return
+        if (!evacuation || !coords) return
+        const wasSafe = evacuation.my_status === 'safe'
+        // Safe at a center (or manually) is final; only "left the zone" can revert.
+        if (wasSafe && evacuation.my_resolved_via !== 'left_zone') return
         const payload = computeReport(evacuation, coords, nearest, features)
+        // Already recorded safe and still safe: nothing to say.
+        if (wasSafe && payload.status === 'safe') {
+            lastSig.current = `${payload.evacuation_id}:safe:${payload.resolved_via ?? ''}`
+            return
+        }
         const sig = `${payload.evacuation_id}:${payload.status}:${payload.resolved_via ?? ''}`
         if (sig === lastSig.current) return
         lastSig.current = sig

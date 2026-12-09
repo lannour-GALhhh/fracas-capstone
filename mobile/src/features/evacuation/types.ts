@@ -27,6 +27,8 @@ export interface MyEvacuation {
     zones: EvacuationZone[]
     opened_at: string
     my_status: EvacuationStatusValue | null
+    /** How `safe` was reached; only `left_zone` reverts if the resident re-enters. */
+    my_resolved_via?: ResolvedVia | '' | null
 }
 
 /** Body for POST /api/evacuation/report/ — this device's status transition. */
