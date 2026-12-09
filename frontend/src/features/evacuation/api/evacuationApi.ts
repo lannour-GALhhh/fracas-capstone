@@ -10,9 +10,10 @@ import type {
 } from '../types/api'
 
 /** Live aggregate for every active evacuation (one shared cached read). */
-export const getActiveEvacuations = async (): Promise<EvacuationAggregate[]> => {
+export const getActiveEvacuations = async (mine = false): Promise<EvacuationAggregate[]> => {
     const { data } = await apiClient.get<EvacuationAggregate[]>(
         '/api/evacuation/evacuations/active/',
+        { params: mine ? { mine: true } : undefined },
     )
     return data
 }

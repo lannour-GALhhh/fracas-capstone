@@ -47,9 +47,7 @@ class EvacuationCenterViewSet(PoiViewSet):
             self.request.query_params.get("archived") == "true"
             and is_operator_user(self.request.user)
         )
-        qs = qs.filter(archived_at__isnull=not want_archived)
-        # Console accounts limited to some barangays only see their own centers.
-        return scope_queryset(qs, self.request.user)
+        return qs.filter(archived_at__isnull=not want_archived)
 
     def perform_destroy(self, instance):
         """'Delete' archives; the purge task hard-deletes after the grace period."""
@@ -193,7 +191,8 @@ class ActiveEvacuationsView(APIView):
     permission_classes = [IsOperator]
 
     def get(self, request):
-        scope = request.user.barangay_scope()
+        # The GIS map shows every evacuation; the Evacuation page asks for `?mine=true`.
+        scope = request.user.barangay_scope() if request.query_params.get("mine") == "true" else None
         entries = snapshot.get_dashboard()
         if scope is not None:
             entries = [e for e in entries if e["barangay"]["id"] in scope]

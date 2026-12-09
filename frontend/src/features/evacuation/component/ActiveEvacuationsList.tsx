@@ -10,9 +10,9 @@ import { useRadiusEvacuations } from '../hooks/useRadiusEvacuations'
 
 /** Live cards for every open evacuation's roster progress. */
 const ActiveEvacuationsList = () => {
-    const { data, isLoading, isError, refetch } = useActiveEvacuations()
+    const { data, isLoading, isError, refetch } = useActiveEvacuations(true)
     const evacuations = data ?? []
-    const radius = useRadiusEvacuations().data ?? []
+    const radius = useRadiusEvacuations(true).data ?? []
 
     return (
         <section className='mt-6'>

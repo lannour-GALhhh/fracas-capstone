@@ -20,6 +20,8 @@ interface PingEvacuationDialogProps {
     barangayId: number
     barangayName: string
     triggerClassName?: string
+    /** Greyed out and unclickable (e.g. a barangay outside the account's scope). */
+    disabled?: boolean
 }
 
 /** Destructive "Ping Evacuation" action, gated behind a confirm. */
@@ -27,6 +29,7 @@ const PingEvacuationDialog = ({
     barangayId,
     barangayName,
     triggerClassName,
+    disabled = false,
 }: PingEvacuationDialogProps) => {
     const [open, setOpen] = useState(false)
     const ping = usePingEvacuation()
@@ -52,7 +55,12 @@ const PingEvacuationDialog = ({
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogTrigger
                 render={
-                    <Button size='sm' variant='destructive' className={triggerClassName}>
+                    <Button
+                        size='sm'
+                        variant='destructive'
+                        className={triggerClassName}
+                        disabled={disabled}
+                    >
                         <Siren className='size-4' />
                         Ping Evacuation
                     </Button>
