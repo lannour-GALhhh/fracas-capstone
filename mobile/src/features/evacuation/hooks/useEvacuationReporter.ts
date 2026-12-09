@@ -6,7 +6,6 @@ import type { RiskFeatureCollection } from '@/features/gis/types'
 import { featureAt, type NearestCenter } from '@/features/gis/utils/geo'
 
 import { reportEvacuationStatus } from '../api/evacuationApi'
-import { SAFE_RADIUS_M } from '../constants'
 import type { EvacuationReport, MyEvacuation } from '../types'
 import { evacuationKeys } from './queryKeys'
 
@@ -24,13 +23,13 @@ import { evacuationKeys } from './queryKeys'
 const computeReport = (
     evac: MyEvacuation,
     coords: Coords,
-    nearest: NearestCenter | null,
+    inCenter: NearestCenter | null,
     features: RiskFeatureCollection | null,
 ): EvacuationReport => {
     const base = { evacuation_id: evac.evacuation_id, lat: coords.lat, lng: coords.lng }
 
-    if (nearest && nearest.distanceKm * 1000 <= (nearest.center.properties.radius_m ?? SAFE_RADIUS_M)) {
-        return { ...base, status: 'safe', resolved_via: 'center', center_id: nearest.center.properties.id }
+    if (inCenter) {
+        return { ...base, status: 'safe', resolved_via: 'center', center_id: inCenter.center.properties.id }
     }
     const here = featureAt(coords, features)
     if (here && here.properties.id !== evac.barangay_id) {
@@ -50,7 +49,7 @@ const computeReport = (
 export const useEvacuationReporter = (
     evacuation: MyEvacuation | null,
     coords: Coords | null,
-    nearest: NearestCenter | null,
+    inCenter: NearestCenter | null,
     features: RiskFeatureCollection | null,
 ) => {
     const queryClient = useQueryClient()
@@ -65,10 +64,11 @@ export const useEvacuationReporter = (
     useEffect(() => {
         if (!evacuation || !coords) return
         const wasSafe = evacuation.my_status === 'safe'
-        // Only a manual "I've reached safety" (no resolved_via) is sticky; location-derived
-        // safe (at a center / left the zone) follows the resident and is revoked on return.
+        // A tap made away from any center (no resolved_via) is the only sticky safe.
+        // A tap inside a center's radius is recorded as `center`, so it is revoked the
+        // moment the resident steps outside that center's own radius.
         if (wasSafe && !evacuation.my_resolved_via) return
-        const payload = computeReport(evacuation, coords, nearest, features)
+        const payload = computeReport(evacuation, coords, inCenter, features)
         // Already recorded safe the same way and still so: nothing to say.
         if (wasSafe && payload.status === 'safe' && payload.resolved_via === evacuation.my_resolved_via) {
             lastSig.current = `${payload.evacuation_id}:safe:${payload.resolved_via ?? ''}`
@@ -78,17 +78,17 @@ export const useEvacuationReporter = (
         if (sig === lastSig.current) return
         lastSig.current = sig
         mutate(payload)
-    }, [evacuation, coords, nearest, features, mutate])
+    }, [evacuation, coords, inCenter, features, mutate])
 
     const markSafe = useCallback(() => {
         if (!evacuation) return
         const base = coords
-            ? computeReport(evacuation, coords, nearest, features)
+            ? computeReport(evacuation, coords, inCenter, features)
             : { evacuation_id: evacuation.evacuation_id }
         const payload: EvacuationReport = { ...base, status: 'safe' }
         lastSig.current = `${payload.evacuation_id}:safe:${payload.resolved_via ?? ''}`
         mutate(payload)
-    }, [evacuation, coords, nearest, features, mutate])
+    }, [evacuation, coords, inCenter, features, mutate])
 
     return { markSafe, isReporting: mutation.isPending }
 }

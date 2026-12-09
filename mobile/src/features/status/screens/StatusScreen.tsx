@@ -25,7 +25,8 @@ import { useHazardZones } from '@/features/gis/hooks/useHazardZones'
 import { useLocalizedRisk } from '@/features/gis/hooks/useLocalizedRisk'
 import { useRiskMap } from '@/features/gis/hooks/useRiskMap'
 import { centroidOf, geometryBounds } from '@/features/gis/utils/bounds'
-import { findBarangayAt, nearestCenter } from '@/features/gis/utils/geo'
+import { centerContaining, findBarangayAt, nearestCenter } from '@/features/gis/utils/geo'
+import { SAFE_RADIUS_M } from '@/features/evacuation/constants'
 
 import { BarangayDetailModal } from '../components/BarangayDetailModal'
 import { BarangayDetailPanel } from '../components/BarangayDetailSections'
@@ -102,8 +103,8 @@ export function StatusScreen() {
 
     const reporter = useEvacuationReporter(
         outsideZones ? null : homeEvac,
-        coords,
-        nearest,
+        radiusCoords,
+        radiusCoords ? centerContaining(radiusCoords, centers.data?.features, SAFE_RADIUS_M) : null,
         riskMap.features,
     )
 
