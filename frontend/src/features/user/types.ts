@@ -38,6 +38,8 @@ export interface CurrentUser {
     is_active: boolean
     /** Derived console role; read-only (see backend `User.role`). */
     role: Role
+    /** Barangays a console account is limited to; empty = unrestricted (admins ignore it). */
+    barangays: number[]
 }
 
 /** Editable slice of the profile (PATCH `/users/me/`). */

@@ -19,6 +19,8 @@ export interface FloodReport extends Omit<FloodEventReport, 'flood_event'> {
 export interface ReportFilters {
     status?: ReportStatus
     unlinked?: boolean
+    /** Comma-separated barangay ids. */
+    barangay?: string
     /** Inclusive ISO date (YYYY-MM-DD) bounds on when the report was sent. */
     sent_after?: string
     sent_before?: string

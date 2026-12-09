@@ -3,6 +3,7 @@ import type {
     DeclareRadiusInput,
     RadiusEvacuation,
     RadiusEvacuationHistoryEntry,
+    RadiusPreview,
 } from '../types/radius'
 
 export const getRadiusEvacuations = async (): Promise<RadiusEvacuation[]> => {
@@ -26,4 +27,9 @@ export const declareRadiusEvacuation = async (
 
 export const standDownRadiusEvacuation = async (id: number): Promise<void> => {
     await apiClient.post(`/api/evacuation/radius/${id}/stand-down/`)
+}
+
+export const previewRadiusEvacuation = async (input: DeclareRadiusInput): Promise<RadiusPreview> => {
+    const { data } = await apiClient.post<RadiusPreview>('/api/evacuation/radius/preview/', input)
+    return data
 }

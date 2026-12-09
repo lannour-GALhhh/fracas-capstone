@@ -9,6 +9,8 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/common/ui/popover'
 import { Skeleton } from '@/common/ui/skeleton'
 import ErrorState from '@/common/components/ErrorState'
 import { cn } from '@/common/utils/utils'
+import BarangayMultiSelect from '@/features/history/component/BarangayMultiSelect'
+import { useBarangayOptions } from '@/features/accounts/hooks/useBarangayOptions'
 import { useFloodReportQueue } from './hooks'
 import BlockedSendersDialog from './BlockedSendersDialog'
 import ReviewDialog from './ReviewDialog'
@@ -76,6 +78,8 @@ const ReportsPage = () => {
     const [status, setStatus] = useState<ReportStatus | 'all'>('pending')
     const [range, setRange] = useState<DateRange | undefined>()
     const [size, setSize] = useState<GridSize>('medium')
+    const [barangayIds, setBarangayIds] = useState<number[]>([])
+    const barangayOptions = useBarangayOptions()
     const [page, setPage] = useState(1)
     const [blockedOpen, setBlockedOpen] = useState(false)
     const [selected, setSelected] = useState<FloodReport | null>(null)
@@ -84,6 +88,7 @@ const ReportsPage = () => {
 
     const { data, isLoading, isError, refetch } = useFloodReportQueue({
         ...(status !== 'all' && { status }),
+        ...(barangayIds.length > 0 && { barangay: barangayIds.join(',') }),
         ...(range?.from && { sent_after: toDay(range.from) }),
         ...(range?.to && { sent_before: toDay(range.to) }),
         page,
@@ -143,6 +148,15 @@ const ReportsPage = () => {
                         )
                     })}
                 </div>
+
+                <BarangayMultiSelect
+                    options={barangayOptions}
+                    value={barangayIds}
+                    onConfirm={(ids) => {
+                        setBarangayIds(ids)
+                        setPage(1)
+                    }}
+                />
 
                 <Popover>
                     <PopoverTrigger

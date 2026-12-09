@@ -1,9 +1,9 @@
-import { Crosshair, MapPin, Siren, X } from 'lucide-react'
+import { AlertCircle, Crosshair, MapPin, Siren, X } from 'lucide-react'
 import { Badge } from '@/common/ui/badge'
 import { Button } from '@/common/ui/button'
 import { Card } from '@/common/ui/card'
 import { Input } from '@/common/ui/input'
-import { useDeclareRadiusEvacuation } from '../hooks/useRadiusEvacuations'
+import { useDeclareRadiusEvacuation, useRadiusPreview } from '../hooks/useRadiusEvacuations'
 import { MAX_RADIUS_M, MIN_RADIUS_M } from '../types/radius'
 
 interface Props {
@@ -35,6 +35,11 @@ const RadiusEvacuationPanel = ({
 }: Props) => {
     const declare = useDeclareRadiusEvacuation()
     const valid = radiusM >= MIN_RADIUS_M && radiusM <= MAX_RADIUS_M
+    const preview = useRadiusPreview(point, radiusM)
+    // Server verdict on this account's barangay scope (always "allowed" when unrestricted).
+    const scopeError = preview.data && !preview.data.allowed ? preview.data.error : null
+    const shown = preview.data?.barangays ?? barangays
+    const neighbor = preview.data?.barangays.some((b) => b.role !== 'assigned') ? preview.data : null
 
     return (
         <Card className='w-80 gap-3 p-4 shadow-lg'>
@@ -90,12 +95,15 @@ const RadiusEvacuationPanel = ({
             {point && (
                 <div className='flex flex-col gap-1.5'>
                     <span className='text-xs font-medium'>
-                        Affected barangays ({barangays.length})
+                        Affected barangays ({shown.length})
                     </span>
-                    {barangays.length ? (
+                    {shown.length ? (
                         <div className='flex max-h-24 flex-wrap gap-1 overflow-y-auto'>
-                            {barangays.map((b) => (
-                                <Badge key={b.id} variant='secondary'>
+                            {shown.map((b) => (
+                                <Badge
+                                    key={b.id}
+                                    variant={'role' in b && b.role === 'blocked' ? 'destructive' : 'secondary'}
+                                >
                                     {b.name}
                                 </Badge>
                             ))}
@@ -108,10 +116,23 @@ const RadiusEvacuationPanel = ({
                 </div>
             )}
 
+            {neighbor && (
+                <p className='text-muted-foreground text-xs'>
+                    Neighbouring barangays: {Math.round(neighbor.neighbor_share * 100)}% of the circle
+                    (limit {Math.round(neighbor.limit * 100)}%).
+                </p>
+            )}
+            {scopeError && (
+                <p role='alert' className='text-destructive flex items-start gap-1.5 text-xs'>
+                    <AlertCircle className='mt-0.5 size-3.5 shrink-0' />
+                    {scopeError}
+                </p>
+            )}
+
             <Button
                 variant='destructive'
                 className='cursor-pointer'
-                disabled={!point || !valid || declare.isPending}
+                disabled={!point || !valid || declare.isPending || !!scopeError}
                 onClick={() =>
                     point &&
                     declare.mutate(

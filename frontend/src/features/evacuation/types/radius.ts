@@ -29,3 +29,14 @@ export interface DeclareRadiusInput {
 
 export const MIN_RADIUS_M = 50
 export const MAX_RADIUS_M = 10_000
+
+/** Server verdict on a circle: who it touches and whether this account may declare it. */
+export interface RadiusPreview {
+    allowed: boolean
+    error: string | null
+    /** Share (0–1) of the circle inside neighbouring, non-assigned barangays. */
+    neighbor_share: number
+    /** Largest neighbour share a restricted account may declare (0–1). */
+    limit: number
+    barangays: { id: number; name: string; role: 'assigned' | 'neighbor' | 'blocked'; share: number }[]
+}

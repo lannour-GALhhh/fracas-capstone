@@ -4,6 +4,7 @@ from rest_framework.routers import DefaultRouter
 from .radius_views import (
     RadiusEvacuationsView,
     RadiusHistoryView,
+    RadiusPreviewView,
     RadiusReportView,
     RadiusStandDownView,
 )
@@ -24,6 +25,7 @@ router.register(r"evacuation/centers", EvacuationCenterViewSet, basename="evacua
 urlpatterns = router.urls + [
     # Point + radius evacuations (geography-based, independent of barangays).
     path("evacuation/radius/", RadiusEvacuationsView.as_view(), name="radius-evacuations"),
+    path("evacuation/radius/preview/", RadiusPreviewView.as_view(), name="radius-preview"),
     path("evacuation/radius/history/", RadiusHistoryView.as_view(), name="radius-history"),
     path("evacuation/radius/report/", RadiusReportView.as_view(), name="radius-report"),
     path(

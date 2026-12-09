@@ -10,7 +10,7 @@ from rest_framework.response import Response
 from django.contrib.gis.geos import Point
 
 from poi.views import PoiViewSet, is_operator_user
-from users.permissions import IsOperator, assert_barangay_access
+from users.permissions import IsOperator, assert_barangay_access, scope_queryset
 
 from .models import EvacuationCenter, EvacuationCenterImage
 from .radius_serializers import PointHistorySerializer, point_history
@@ -47,7 +47,9 @@ class EvacuationCenterViewSet(PoiViewSet):
             self.request.query_params.get("archived") == "true"
             and is_operator_user(self.request.user)
         )
-        return qs.filter(archived_at__isnull=not want_archived)
+        qs = qs.filter(archived_at__isnull=not want_archived)
+        # Console accounts limited to some barangays only see their own centers.
+        return scope_queryset(qs, self.request.user)
 
     def perform_destroy(self, instance):
         """'Delete' archives; the purge task hard-deletes after the grace period."""
@@ -191,7 +193,11 @@ class ActiveEvacuationsView(APIView):
     permission_classes = [IsOperator]
 
     def get(self, request):
-        return Response(snapshot.get_dashboard())
+        scope = request.user.barangay_scope()
+        entries = snapshot.get_dashboard()
+        if scope is not None:
+            entries = [e for e in entries if e["barangay"]["id"] in scope]
+        return Response(entries)
 
 
 class MyEvacuationsView(APIView):
@@ -255,7 +261,11 @@ class EvacuationStatusesView(ListAPIView):
 
     def get_queryset(self):
         return (
-            EvacuationStatus.objects.filter(evacuation_id=self.kwargs["pk"])
+            scope_queryset(
+                EvacuationStatus.objects.filter(evacuation_id=self.kwargs["pk"]),
+                self.request.user,
+                "evacuation__barangay_id",
+            )
             .select_related("user", "center")
             .order_by("-updated_at")
         )
@@ -283,7 +293,7 @@ class EvacuationHistoryView(ListAPIView):
         if kind != "point":
             rows += list(self.filter_queryset(self.get_queryset()))
         if kind != "barangay":
-            rows += point_history(request.query_params)
+            rows += point_history(request.query_params, request.user)
         rows.sort(key=lambda e: (e.closed_at, e.opened_at), reverse=True)
         page = self.paginate_queryset(rows)
         return self.get_paginated_response(
@@ -309,6 +319,7 @@ class EvacuationHistoryView(ListAPIView):
             queryset = queryset.filter(closed_at__date__gte=after)
         if before := _parse_day(params.get("closed_before")):
             queryset = queryset.filter(closed_at__date__lte=before)
+        queryset = scope_queryset(queryset, self.request.user)
         # Newest stand-down first (the model's default ordering is by opening).
         return queryset.order_by("-closed_at", "-opened_at")
 
