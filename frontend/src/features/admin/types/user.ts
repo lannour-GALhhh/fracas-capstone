@@ -32,6 +32,7 @@ export interface AdminUserFilters {
     role?: ConsoleRole
     is_active?: boolean
     status?: UserStatus
+    barangay?: number
     page?: number
 }
 

@@ -74,7 +74,7 @@ const CreateUserDialog = () => {
 
     const onSubmit = handleSubmit((data) => {
         if (restricted && scopeIds.length === 0) {
-            setScopeError('Select at least one barangay, or choose All barangays.')
+            setScopeError('Select a barangay, or choose All barangays.')
             return
         }
         create.mutate(
