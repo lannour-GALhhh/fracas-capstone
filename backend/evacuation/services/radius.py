@@ -89,7 +89,10 @@ def check_scope(area, scope: set[int] | None) -> dict:
     elif blocked:
         error = "The circle reaches barangays that don't border yours: " + ", ".join(blocked) + "."
     elif result["neighbor_share"] >= NEIGHBOR_LIMIT:
-        error = "Too much neighboring barangays have been affected."
+        error = (
+            "Too much neighboring barangays have been affected. "
+            "Make sure that the majority of the evacuation radius is within your barangay."
+        )
     elif result["assigned_share"] <= 0.5:
         error = "Most of the evacuation radius must be within your barangay."
 
