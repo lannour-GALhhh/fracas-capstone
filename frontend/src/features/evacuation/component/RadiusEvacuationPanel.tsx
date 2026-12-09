@@ -1,4 +1,5 @@
 import { AlertCircle, Crosshair, MapPin, Siren, X } from 'lucide-react'
+import { cn } from '@/common/utils/utils'
 import { Badge } from '@/common/ui/badge'
 import { Button } from '@/common/ui/button'
 import { Card } from '@/common/ui/card'
@@ -43,6 +44,7 @@ const RadiusEvacuationPanel = ({
     // Only accounts limited to some barangays have an overlap budget.
     const { scope } = useBarangayScope()
     const overlap = scope && point ? preview.data : null
+    const overLimit = !!overlap && overlap.neighbor_share >= overlap.limit
 
     return (
         <Card className='w-80 gap-3 p-4 shadow-lg'>
@@ -121,14 +123,19 @@ const RadiusEvacuationPanel = ({
 
             {overlap && (
                 <div
-                    className='flex flex-col gap-1.5 opacity-70'
+                    className={cn('flex flex-col gap-1.5', !overLimit && 'opacity-70')}
                     role='progressbar'
                     aria-label='Evacuation Overlap'
                     aria-valuemin={0}
                     aria-valuemax={Math.round(overlap.limit * 100)}
                     aria-valuenow={Math.round(overlap.neighbor_share * 100)}
                 >
-                    <div className='text-muted-foreground flex items-center justify-between text-xs font-medium'>
+                    <div
+                        className={cn(
+                            'flex items-center justify-between text-xs font-medium',
+                            overLimit ? 'text-destructive' : 'text-muted-foreground',
+                        )}
+                    >
                         <span>Evacuation Overlap</span>
                         <span className='tabular-nums'>
                             {Math.round(overlap.neighbor_share * 100)}% / {Math.round(overlap.limit * 100)}%
@@ -136,7 +143,10 @@ const RadiusEvacuationPanel = ({
                     </div>
                     <div className='bg-muted h-2 w-full overflow-hidden rounded-full'>
                         <div
-                            className='bg-muted-foreground/50 h-full rounded-full transition-[width]'
+                            className={cn(
+                                'h-full rounded-full transition-[width]',
+                                overLimit ? 'bg-destructive' : 'bg-muted-foreground/50',
+                            )}
                             style={{ width: `${Math.min(overlap.neighbor_share / overlap.limit, 1) * 100}%` }}
                         />
                     </div>
