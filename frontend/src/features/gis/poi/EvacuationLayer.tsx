@@ -24,7 +24,7 @@ const Pin = ({ tone, primary }: { tone: 'active' | 'inactive'; primary: boolean 
             ? 'bg-slate-400 opacity-60 grayscale'
             : primary
               ? 'bg-emerald-600'
-              : 'bg-emerald-300'
+              : 'bg-[#6f9a8a]'
     return (
         <div
             className={`flex size-7 items-center justify-center rounded-full border-2 border-white shadow-lg ${color}`}
@@ -56,7 +56,7 @@ const ReadOnlyDetails = ({ p }: { p: EvacuationProperties }) => {
                         ? 'bg-slate-400/15 text-slate-500'
                         : p.is_primary
                           ? 'bg-emerald-600/10 text-emerald-600'
-                          : 'bg-emerald-300/20 text-emerald-400'
+                          : 'bg-[#6f9a8a]/20 text-[#5f8a7a]'
                 }`}
                 title={p.is_active ? 'Active' : 'Inactive'}
             >
@@ -173,7 +173,14 @@ const EvacuationLayer = ({ visible, focusedBarangayId }: Props) => {
                 const [lng, lat] = f.geometry.coordinates
                 const p = f.properties
                 return (
-                    <MapMarker key={p.id} longitude={lng} latitude={lat} draggable={false}>
+                    <MapMarker
+                        key={p.id}
+                        longitude={lng}
+                        latitude={lat}
+                        draggable={false}
+                        // Primary centers sit above secondary ones; inactive sink below both.
+                        className={!p.is_active ? 'z-0!' : p.is_primary ? 'z-20!' : 'z-10!'}
+                    >
                         <MarkerContent>
                             <Pin tone={p.is_active ? 'active' : 'inactive'} primary={p.is_primary} />
                         </MarkerContent>
