@@ -15,7 +15,7 @@ import { radiusKeys } from './useRadiusEvacuations'
  *   - outside it (past the exit buffer) after
  *     having been inside                         -> report `safe` (evacuated)
  * Residents who were never inside report nothing (the evacuation isn't theirs).
- * Reports transitions only, once each; `safe` is terminal server-side.
+ * Reports transitions only, once each; `safe` reverts to `inside` if they re-enter.
  */
 export const useRadiusTracker = (evacuations: RadiusEvacuation[], coords: Coords | null) => {
     const queryClient = useQueryClient()
@@ -34,7 +34,6 @@ export const useRadiusTracker = (evacuations: RadiusEvacuation[], coords: Coords
     useEffect(() => {
         if (!coords) return
         for (const evac of evacuations) {
-            if (evac.my_status === 'safe') continue
             const last = reported.current.get(evac.id) ?? evac.my_status
             if (last !== 'inside' && isInside(coords, evac)) {
                 reported.current.set(evac.id, 'inside')
