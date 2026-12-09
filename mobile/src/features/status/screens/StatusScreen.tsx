@@ -26,6 +26,7 @@ import { useLocalizedRisk } from '@/features/gis/hooks/useLocalizedRisk'
 import { useRiskMap } from '@/features/gis/hooks/useRiskMap'
 import { centroidOf, geometryBounds } from '@/features/gis/utils/bounds'
 import { centerContaining, findBarangayAt, nearestCenter } from '@/features/gis/utils/geo'
+import { isInside } from '@/features/evacuation/radius/geometry'
 import { SAFE_RADIUS_M } from '@/features/evacuation/constants'
 
 import { BarangayDetailModal } from '../components/BarangayDetailModal'
@@ -100,6 +101,16 @@ export function StatusScreen() {
         const level = here.localized?.level
         return !homeEvac.zones.some((z) => z.level === level)
     }, [homeEvac, localized.data])
+
+    // "I've reached safety" is only allowed once the resident is out of the barangay
+    // evacuation AND out of every point + radius evacuation.
+    const canMarkSafe = useMemo(() => {
+        if (!radiusCoords) return false
+        const inBarangayEvac =
+            !!homeEvac && !outsideZones && current?.properties.id === homeEvac.barangay_id
+        const inRadius = activeRadius.some((e) => isInside(radiusCoords, e))
+        return !inBarangayEvac && !inRadius
+    }, [radiusCoords, homeEvac, outsideZones, current, activeRadius])
 
     const reporter = useEvacuationReporter(
         outsideZones ? null : homeEvac,
@@ -238,6 +249,7 @@ export function StatusScreen() {
                         evacuation={homeEvac}
                         nearest={nearest}
                         onMarkSafe={reporter.markSafe}
+                        canMarkSafe={canMarkSafe}
                         isReporting={reporter.isReporting}
                         locationEnabled={locStatus === 'granted'}
                         outsideZones={outsideZones}
