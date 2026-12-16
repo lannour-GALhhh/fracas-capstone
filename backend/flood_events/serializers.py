@@ -7,8 +7,11 @@ from .models import (
     FloodEventReport,
     FloodEventReportImage,
     FloodEventTimelineEntry,
+    FloodSeverity,
+    FloodUpdate,
     SourceType,
 )
+from evacuation.services.radius import MAX_RADIUS_M, MIN_RADIUS_M
 from .services import blocking, changes
 from .services.telemetry import build_event_telemetry
 
@@ -371,3 +374,41 @@ class BlockedSenderSerializer(serializers.Serializer):
             request.build_absolute_uri(i.image.url) if request else i.image.url
             for i in report.images.all()
         ]
+
+
+class FloodUpdateCreateSerializer(serializers.Serializer):
+    """Operator request to mark a flood on the map (optionally verifying a report)."""
+
+    lat = serializers.FloatField(min_value=-90, max_value=90)
+    lng = serializers.FloatField(min_value=-180, max_value=180)
+    radius_m = serializers.IntegerField(min_value=MIN_RADIUS_M, max_value=MAX_RADIUS_M)
+    name = serializers.CharField(max_length=120, required=False, allow_blank=True, default="")
+    severity = serializers.ChoiceField(choices=FloodSeverity.choices, required=False)
+    report = serializers.PrimaryKeyRelatedField(
+        queryset=FloodEventReport.objects.all(), required=False, allow_null=True
+    )
+
+
+class FloodUpdateSerializer(serializers.ModelSerializer):
+    """What the map needs: geometry, the touched barangays and the 24h expiry."""
+
+    center = serializers.SerializerMethodField()
+    origin_barangay = serializers.SerializerMethodField()
+    created_by_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = FloodUpdate
+        fields = [
+            "id", "name", "center", "radius_m", "barangays", "origin_barangay",
+            "flood_event", "created_by_name", "created_at", "expires_at", "resolved_at",
+        ]
+
+    def get_center(self, obj) -> dict:
+        return {"lat": obj.center.y, "lng": obj.center.x}
+
+    def get_origin_barangay(self, obj):
+        b = obj.origin_barangay
+        return {"id": b.id, "name": b.name} if b else None
+
+    def get_created_by_name(self, obj):
+        return display_name(obj.created_by)

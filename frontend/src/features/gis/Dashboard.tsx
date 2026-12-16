@@ -70,6 +70,7 @@ const Dashboard = () => {
         evacuation: true,
         rainfall: true,
         underEvacuation: true,
+        flood: true,
         very_low: true,
         low: true,
         moderate: true,

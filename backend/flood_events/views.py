@@ -2,6 +2,7 @@
 
 from datetime import timedelta
 
+from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_datetime
@@ -29,12 +30,15 @@ from .serializers import (
     FloodEventSerializer,
     FloodEventWriteSerializer,
     FloodReportReviewSerializer,
+    FloodUpdateCreateSerializer,
+    FloodUpdateSerializer,
     BlockedSenderSerializer,
     ReporterBlockSerializer,
     FloodReportSubmitSerializer,
     MyFloodActivitySerializer,
 )
-from .services import blocking, changes, report_linking
+from .models import FloodUpdate
+from .services import blocking, changes, report_linking, updates as flood_updates
 
 
 class _OperatorWriteMixin:
@@ -456,3 +460,56 @@ class BlockedSenderUnblockView(APIView):
         block = get_object_or_404(blocking.active_blocks(), pk=pk)
         blocking.lift(block.user)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class FloodUpdatesView(APIView):
+    """GET live flood circles (any signed-in user); POST marks a flood (operator)."""
+
+    def get_permissions(self):
+        return [IsOperator()] if self.request.method == "POST" else super().get_permissions()
+
+    def get(self, request):
+        flood_updates.expire_due()
+        qs = flood_updates.active_updates().select_related("origin_barangay", "created_by")
+        return Response(FloodUpdateSerializer(qs, many=True).data)
+
+    @transaction.atomic
+    def post(self, request):
+        form = FloodUpdateCreateSerializer(data=request.data)
+        form.is_valid(raise_exception=True)
+        d = form.validated_data
+        origin = report_linking.barangay_at(d["lat"], d["lng"])
+        if origin is None:
+            raise ValidationError({"detail": "That point isn't inside any Zamboanga City barangay."})
+        assert_barangay_access(request.user, origin.id)
+        report = d.get("report")
+        if report is not None:
+            assert_barangay_access(request.user, report.barangay_id)
+            if report.status == ReportStatus.VERIFIED and report.flood_event_id:
+                raise ValidationError({"report": "This report is already verified and linked to an event."})
+        update = flood_updates.create(
+            lat=d["lat"], lng=d["lng"], radius_m=d["radius_m"], actor=request.user,
+            name=d["name"], severity=d.get("severity"), report=report,
+        )
+        if report is not None:  # marking the flood is the verification
+            report.status = ReportStatus.VERIFIED
+            report.reviewed_by = request.user
+            report.reviewed_at = timezone.now()
+            report.save(update_fields=["status", "reviewed_by", "reviewed_at"])
+            changes.log_action(
+                update.flood_event, FloodEventChange.Action.UPDATED, request.user,
+                field="report", new_value=f"Verified resident report #{report.pk} via map flood update",
+            )
+        return Response(FloodUpdateSerializer(update).data, status=status.HTTP_201_CREATED)
+
+
+class FloodUpdateResolveView(APIView):
+    """Operator marks the flood resolved, removing the circle from the map."""
+
+    permission_classes = [IsOperator]
+
+    def post(self, request, pk):
+        update = get_object_or_404(flood_updates.active_updates(), pk=pk)
+        assert_barangay_access(request.user, update.flood_event.barangay_id)
+        flood_updates.resolve(update, actor=request.user)
+        return Response(FloodUpdateSerializer(update).data)

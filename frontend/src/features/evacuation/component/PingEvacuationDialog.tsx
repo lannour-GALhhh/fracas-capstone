@@ -14,6 +14,7 @@ import { useZoneRisk } from '@/features/gis/hooks/useZoneRisk'
 import type { SusceptibilityLevel } from '@/features/gis/types/api'
 import { usePingEvacuation } from '../hooks/usePingEvacuation'
 import { zoneRows } from '../utils/zones'
+import ConfirmDeclareDialog from './ConfirmDeclareDialog'
 import ZonePicker from './ZonePicker'
 
 interface PingEvacuationDialogProps {
@@ -32,6 +33,7 @@ const PingEvacuationDialog = ({
     disabled = false,
 }: PingEvacuationDialogProps) => {
     const [open, setOpen] = useState(false)
+    const [confirming, setConfirming] = useState(false)
     const ping = usePingEvacuation()
     const { data: lookup } = useZoneRisk()
     const rows = zoneRows(barangayId, lookup)
@@ -41,6 +43,7 @@ const PingEvacuationDialog = ({
 
     const onOpenChange = (next: boolean) => {
         setOpen(next)
+        setConfirming(false)
         if (next) {
             ping.reset()
             setPicked(null)
@@ -48,7 +51,16 @@ const PingEvacuationDialog = ({
     }
 
     const handleConfirm = () => {
-        ping.mutate({ barangayId, zones: selected }, { onSuccess: () => setOpen(false) })
+        ping.mutate(
+            { barangayId, zones: selected },
+            {
+                onSuccess: () => {
+                    setConfirming(false)
+                    setOpen(false)
+                },
+                onError: () => setConfirming(false),
+            },
+        )
     }
 
     return (
@@ -87,13 +99,20 @@ const PingEvacuationDialog = ({
                         variant='destructive'
                         className='cursor-pointer'
                         disabled={ping.isPending || selected.length === 0}
-                        onClick={handleConfirm}
+                        onClick={() => setConfirming(true)}
                     >
                         <Siren className='size-4' />
                         {ping.isPending ? 'Declaring…' : 'Declare evacuation'}
                     </Button>
                 </DialogFooter>
             </DialogContent>
+            <ConfirmDeclareDialog
+                open={confirming}
+                target={barangayName}
+                pending={ping.isPending}
+                onOpenChange={setConfirming}
+                onConfirm={handleConfirm}
+            />
         </Dialog>
     )
 }

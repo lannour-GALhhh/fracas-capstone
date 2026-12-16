@@ -28,6 +28,7 @@ import type { Coords } from '@/common/hooks/useCurrentLocation'
 import type { EvacuationCenterCollection, RiskFeatureCollection } from '../types'
 import { centerRadiusCollection, radiusCollection } from '@/features/evacuation/radius/geometry'
 import type { RadiusEvacuation } from '@/features/evacuation/radius/types'
+import { FLOOD_COLOR, type FloodUpdate } from '@/features/floodupdate/useFloodUpdates'
 
 interface Props {
     /** Risk-joined barangay boundaries; null until the first load resolves. */
@@ -55,6 +56,8 @@ interface Props {
     focus?: MapFocus | null
     /** Active point + radius evacuations, drawn as red circles. */
     radiusEvacuations?: RadiusEvacuation[]
+    /** Operator-marked flooding, drawn as violet circles. */
+    floodUpdates?: FloodUpdate[]
     /** Nearest evacuation center to guide the resident to; null hides the guide. */
     guideTarget?: GuideTarget | null
     /** `file://` URI of the cached susceptibility zones; null hides the layer. */
@@ -100,6 +103,7 @@ export function RiskMap({
     fill = false,
     focus = null,
     radiusEvacuations = [],
+    floodUpdates = [],
     guideTarget = null,
     hazardZonesUri = null,
 }: Props) {
@@ -253,6 +257,13 @@ export function RiskMap({
                     <GeoJSONSource id="radius-evacuations" data={radiusCollection(radiusEvacuations)}>
                         <Layer id="radius-fill" type="fill" paint={{ 'fill-color': '#dc2626', 'fill-opacity': 0.25 }} />
                         <Layer id="radius-line" type="line" paint={{ 'line-color': '#dc2626', 'line-width': 2.5 }} />
+                    </GeoJSONSource>
+                ) : null}
+
+                {floodUpdates.length > 0 ? (
+                    <GeoJSONSource id="flood-updates" data={radiusCollection(floodUpdates)}>
+                        <Layer id="flood-fill" type="fill" paint={{ 'fill-color': FLOOD_COLOR, 'fill-opacity': 0.3 }} />
+                        <Layer id="flood-line" type="line" paint={{ 'line-color': FLOOD_COLOR, 'line-width': 2.5 }} />
                     </GeoJSONSource>
                 ) : null}
 

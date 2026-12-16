@@ -16,11 +16,15 @@ from .views import (
     FloodReportListCreateView,
     FloodReportReviewView,
     FloodReportUnblockView,
+    FloodUpdateResolveView,
+    FloodUpdatesView,
     MyFloodActivityView,
     MyReportBlockView,
 )
 
 urlpatterns = [
+    path("flood-updates/", FloodUpdatesView.as_view(), name="flood-updates"),
+    path("flood-updates/<int:pk>/resolve/", FloodUpdateResolveView.as_view(), name="flood-update-resolve"),
     path("flood-reports/", FloodReportListCreateView.as_view(), name="flood-report-list"),
     path("flood-reports/my-block/", MyReportBlockView.as_view(), name="flood-report-my-block"),
     path("flood-reports/blocked/", BlockedSenderListView.as_view(), name="flood-report-blocked"),

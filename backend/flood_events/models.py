@@ -1,7 +1,11 @@
 """Recorded real-world flood events — the ground truth for model validation."""
 
+from datetime import timedelta
+
 from django.conf import settings
+from django.contrib.gis.db import models as gis_models
 from django.db import models
+from django.utils import timezone
 
 from barangays.models import Barangay
 
@@ -254,6 +258,52 @@ class FloodEventTimelineEntry(models.Model):
 
     def __str__(self):
         return f"{self.title} @ {self.occurred_at:%Y-%m-%d %H:%M}"
+
+
+class FloodUpdate(models.Model):
+    """A live "there is flooding here" circle shown on the map (violet).
+
+    Created by an operator, with or without a resident report behind it. It
+    owns an auto-created, still-pending ``FloodEvent`` for the record, and
+    closes itself ``DEFAULT_TTL`` after it opened, or when an operator marks
+    the flood resolved.
+    """
+
+    DEFAULT_TTL = timedelta(hours=24)
+
+    class ResolvedBy(models.TextChoices):
+        OPERATOR = "operator", "Operator"
+        EXPIRED = "expired", "Expired after 24 hours"
+
+    flood_event = models.ForeignKey(FloodEvent, on_delete=models.CASCADE, related_name="updates")
+    source_report = models.ForeignKey(
+        "FloodEventReport", on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    name = models.CharField(max_length=120, blank=True)
+    center = gis_models.PointField(srid=4326)
+    radius_m = models.PositiveIntegerField()
+    area = gis_models.PolygonField(srid=4326, help_text="The circle, for map display/audit.")
+    barangays = models.JSONField(default=list, blank=True, help_text="[{id, name}] barangays touched.")
+    origin_barangay = models.ForeignKey(
+        Barangay, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField(db_index=True)
+    resolved_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    resolved_by = models.CharField(max_length=10, choices=ResolvedBy.choices, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"FloodUpdate<{self.pk} {self.radius_m}m>"
+
+    @property
+    def is_active(self) -> bool:
+        return self.resolved_at is None and self.expires_at > timezone.now()
 
 
 class ReporterBlock(models.Model):

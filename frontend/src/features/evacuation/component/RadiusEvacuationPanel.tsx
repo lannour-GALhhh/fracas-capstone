@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { AlertCircle, Crosshair, MapPin, Siren, X } from 'lucide-react'
 import { cn } from '@/common/utils/utils'
 import { Badge } from '@/common/ui/badge'
@@ -6,6 +7,7 @@ import { Card } from '@/common/ui/card'
 import { Input } from '@/common/ui/input'
 import { useBarangayScope } from '@/features/auth/hooks/useBarangayScope'
 import { useDeclareRadiusEvacuation, useRadiusPreview } from '../hooks/useRadiusEvacuations'
+import ConfirmDeclareDialog from './ConfirmDeclareDialog'
 import { MAX_RADIUS_M, MIN_RADIUS_M } from '../types/radius'
 
 interface Props {
@@ -36,6 +38,7 @@ const RadiusEvacuationPanel = ({
     onDone,
 }: Props) => {
     const declare = useDeclareRadiusEvacuation()
+    const [confirming, setConfirming] = useState(false)
     const valid = radiusM >= MIN_RADIUS_M && radiusM <= MAX_RADIUS_M
     const preview = useRadiusPreview(point, radiusM)
     // Server verdict on this account's barangay scope (always "allowed" when unrestricted).
@@ -163,17 +166,29 @@ const RadiusEvacuationPanel = ({
                 variant='destructive'
                 className='cursor-pointer'
                 disabled={!point || !valid || declare.isPending || !!scopeError}
-                onClick={() =>
-                    point &&
-                    declare.mutate(
-                        { lat: point.lat, lng: point.lng, radius_m: radiusM },
-                        { onSuccess: onDone },
-                    )
-                }
+                onClick={() => setConfirming(true)}
             >
                 <Siren className='size-4' />
                 {declare.isPending ? 'Declaring…' : 'Declare evacuation'}
             </Button>
+
+            <ConfirmDeclareDialog
+                open={confirming}
+                target={
+                    shown.length
+                        ? `${shown.length} barangay${shown.length > 1 ? 's' : ''} within ${radiusM} m`
+                        : `the ${radiusM} m radius`
+                }
+                pending={declare.isPending}
+                onOpenChange={setConfirming}
+                onConfirm={() =>
+                    point &&
+                    declare.mutate(
+                        { lat: point.lat, lng: point.lng, radius_m: radiusM },
+                        { onSuccess: onDone, onSettled: () => setConfirming(false) },
+                    )
+                }
+            />
         </Card>
     )
 }
