@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -40,6 +40,32 @@ const AccountActivation = () => {
         retry: false,
         staleTime: Infinity,
     })
+
+    // TEMP background probe (no UI): plain fetches to the API, kept while the mobile hang is investigated.
+    useEffect(() => {
+        const base = import.meta.env.VITE_API_URL
+        const run = async (label: string, url: string, init?: RequestInit) => {
+            const t0 = Date.now()
+            const ctl = new AbortController()
+            const timer = setTimeout(() => ctl.abort(), 8000)
+            try {
+                const r = await fetch(url, { ...init, signal: ctl.signal })
+                return `${label}=${r.status} ${Date.now() - t0}ms`
+            } catch (e) {
+                return `${label}=ERR ${(e as Error).name} ${Date.now() - t0}ms`
+            } finally {
+                clearTimeout(timer)
+            }
+        }
+        void (async () => {
+            await run('health', `${base}/api/health/`)
+            await run('verify', `${base}/api/auth/account-activation/verify/`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ token: 'probe' }),
+            })
+        })()
+    }, [])
 
     // Prefill with the generated suggestion until the user types their own.
     const values = { ...form, username: form.username ?? link.data?.suggested_username ?? '' }
