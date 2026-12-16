@@ -23,8 +23,11 @@ def _pipeline() -> dict:
     from rainfall_fetch.tasks import fetch_rainfall_information
     from risk_score.tasks import compute_risk_scores, draft_auto_flood_events
 
+    from flood_events.tasks import expire_flood_updates
+
     fetch_rainfall_information()
     compute_risk_scores()
+    expire_flood_updates()  # violet flood circles close after 24h
     return draft_auto_flood_events()
 
 

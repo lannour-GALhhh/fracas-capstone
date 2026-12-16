@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { format } from 'date-fns'
-import { CalendarDays, Check, Clock, MapPin, MessageSquare, Save, User, X, type LucideIcon } from 'lucide-react'
+import { CalendarDays, Check, Clock, Droplets, MapPin, MessageSquare, Save, User, X, type LucideIcon } from 'lucide-react'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/common/ui/dialog'
 import { Button } from '@/common/ui/button'
 import { Label } from '@/common/ui/label'
@@ -33,11 +33,14 @@ const ReviewDialog = ({
     report,
     onClose,
     onShowLocation,
+    onMarkFlood,
 }: {
     report: FloodReport
     onClose: () => void
     /** Show the report's pinned point on the FRACAS map. */
     onShowLocation: () => void
+    /** Alternate verification: mark the flood on the map instead of linking an event. */
+    onMarkFlood: () => void
 }) => {
     const [eventId, setEventId] = useState(report.flood_event ? String(report.flood_event) : NONE)
     const [note, setNote] = useState(report.review_note)
@@ -194,6 +197,25 @@ const ReviewDialog = ({
                         <Label>Review note (optional)</Label>
                         <Textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} maxLength={255} />
                     </div>
+
+                    {report.status !== 'verified' && !rejecting && (
+                        <div className='flex flex-col gap-1.5 rounded-md border border-violet-200 bg-violet-50 p-3'>
+                            <p className='text-xs text-violet-900'>
+                                No flood event for this? Verify by marking the flood on the map instead. A pending
+                                event is created and the area is shown to residents for 24 hours.
+                            </p>
+                            <Button
+                                variant='outline'
+                                size='sm'
+                                disabled={busy}
+                                onClick={onMarkFlood}
+                                className='cursor-pointer self-start border-violet-300 text-violet-800 hover:bg-violet-100'
+                            >
+                                <Droplets className='size-4' />
+                                Mark flood on map
+                            </Button>
+                        </div>
+                    )}
 
                     <BlockedNotice report={report} onDone={onClose} />
                     {rejecting && canBlock && (

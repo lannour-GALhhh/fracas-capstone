@@ -15,6 +15,7 @@ import { useFloodReportQueue } from './hooks'
 import BlockedSendersDialog from './BlockedSendersDialog'
 import ReviewDialog from './ReviewDialog'
 import ReportLocationMap from './ReportLocationMap'
+import ReportMarkFloodMap from './ReportMarkFloodMap'
 import { GRID_SIZES, STATUS_META, STATUS_ORDER, type GridSize } from './constants'
 import type { FloodReport, ReportStatus } from './types'
 
@@ -86,6 +87,8 @@ const ReportsPage = () => {
     const [selected, setSelected] = useState<FloodReport | null>(null)
     // While set, the page shows this report's pin on the map instead of the queue.
     const [located, setLocated] = useState<FloodReport | null>(null)
+    // While set, the page shows the "mark flood on map" verification for this report.
+    const [marking, setMarking] = useState<FloodReport | null>(null)
 
     const { data, isLoading, isError, refetch } = useFloodReportQueue({
         ...(status !== 'all' && { status }),
@@ -108,6 +111,23 @@ const ReportsPage = () => {
                 ? `From ${format(range.from, 'LLL d, y')}`
                 : 'Any date'
     const gridClass = GRID_SIZES.find((g) => g.value === size)!.className
+
+    if (marking) {
+        const report = marking
+        return (
+            <div className='w-full p-4'>
+                <ReportMarkFloodMap
+                    key={report.id}
+                    report={report}
+                    onBack={() => {
+                        setMarking(null)
+                        setSelected(report)
+                    }}
+                    onDone={() => setMarking(null)}
+                />
+            </div>
+        )
+    }
 
     if (located?.latitude != null && located.longitude != null) {
         const report = located
@@ -256,6 +276,10 @@ const ReportsPage = () => {
                     key={selected.id}
                     report={selected}
                     onClose={() => setSelected(null)}
+                    onMarkFlood={() => {
+                        setMarking(selected)
+                        setSelected(null)
+                    }}
                     onShowLocation={() => {
                         setLocated(selected)
                         setSelected(null)

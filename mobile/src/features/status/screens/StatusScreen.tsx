@@ -9,6 +9,7 @@ import { useCurrentLocation } from '@/common/hooks/useCurrentLocation'
 import { useWatchedLocation } from '@/common/hooks/useWatchedLocation'
 import { RadiusEvacuationBanner } from '@/features/evacuation/radius/RadiusEvacuationBanner'
 import { useRadiusEvacuations } from '@/features/evacuation/radius/useRadiusEvacuations'
+import { useFloodUpdates } from '@/features/floodupdate/useFloodUpdates'
 import { useRadiusTracker } from '@/features/evacuation/radius/useRadiusTracker'
 import { AlertsOffCard } from '@/features/alerts/components/AlertsOffCard'
 import { useAutoSubscribeHome } from '@/features/alerts/hooks/useAutoSubscribeHome'
@@ -51,6 +52,7 @@ export function StatusScreen() {
     // so entering/leaving the radius is detected as it happens.
     const radiusEvacs = useRadiusEvacuations()
     const activeRadius = radiusEvacs.data ?? []
+    const floodUpdates = useFloodUpdates().data ?? []
     const watched = useWatchedLocation(locStatus === 'granted')
     const radiusCoords = watched ?? coords
     useRadiusTracker(activeRadius, radiusCoords)
@@ -229,6 +231,7 @@ export function StatusScreen() {
                 fill
                 focus={focus ?? userFocus}
                 radiusEvacuations={activeRadius}
+                floodUpdates={floodUpdates}
                 guideTarget={guideTarget}
                 hazardZonesUri={zonesOn ? (hazardZones.data ?? null) : null}
             />

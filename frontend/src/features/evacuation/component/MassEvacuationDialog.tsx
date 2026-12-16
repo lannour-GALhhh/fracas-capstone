@@ -12,6 +12,7 @@ import { useZoneRisk } from '@/features/gis/hooks/useZoneRisk'
 import type { RiskCategory, SusceptibilityLevel } from '@/features/gis/types/api'
 import { useMassEvacuation } from '../hooks/useMassEvacuation'
 import { zoneRows } from '../utils/zones'
+import ConfirmDeclareDialog from './ConfirmDeclareDialog'
 import ZonePicker from './ZonePicker'
 
 export interface MassEvacuationTarget {
@@ -31,6 +32,7 @@ interface Props {
 /** Same zone selection as the single ping, repeated per selected barangay. */
 const MassEvacuationDialog = ({ open, targets, onOpenChange, onDone }: Props) => {
     const mass = useMassEvacuation()
+    const [confirming, setConfirming] = useState(false)
     const { data: lookup } = useZoneRisk()
     // Per barangay; absent = untouched, so default to its High/Critical zones.
     const [picked, setPicked] = useState<Record<number, SusceptibilityLevel[]>>({})
@@ -42,6 +44,7 @@ const MassEvacuationDialog = ({ open, targets, onOpenChange, onDone }: Props) =>
     })
 
     const handleOpenChange = (next: boolean) => {
+        setConfirming(false)
         if (next) {
             mass.reset()
             setPicked({})
@@ -52,7 +55,7 @@ const MassEvacuationDialog = ({ open, targets, onOpenChange, onDone }: Props) =>
     const handleProceed = () =>
         mass.mutate(
             items.map((i) => ({ barangayId: i.target.id, zones: i.selected })),
-            { onSuccess: onDone },
+            { onSuccess: onDone, onSettled: () => setConfirming(false) },
         )
 
     return (
@@ -99,13 +102,20 @@ const MassEvacuationDialog = ({ open, targets, onOpenChange, onDone }: Props) =>
                         variant='destructive'
                         className='cursor-pointer'
                         disabled={mass.isPending || items.some((i) => i.selected.length === 0)}
-                        onClick={handleProceed}
+                        onClick={() => setConfirming(true)}
                     >
                         <Siren className='size-4' />
                         {mass.isPending ? 'Declaring…' : 'Declare evacuation'}
                     </Button>
                 </DialogFooter>
             </DialogContent>
+            <ConfirmDeclareDialog
+                open={confirming}
+                target={`${targets.length} barangays`}
+                pending={mass.isPending}
+                onOpenChange={setConfirming}
+                onConfirm={handleProceed}
+            />
         </Dialog>
     )
 }

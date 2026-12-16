@@ -32,6 +32,7 @@ export function AuthHero({ heightRatio = 0.4, title = 'FRACAS' }: Props) {
     const styles = useMemo(() => createStyles(C), [C])
     const { height } = useWindowDimensions()
     const heroHeight = Math.round(height * heightRatio)
+    const badge = Math.min(96, Math.round(heroHeight * 0.34))
 
     return (
         <View style={[styles.hero, { height: heroHeight }]}>
@@ -60,6 +61,13 @@ export function AuthHero({ heightRatio = 0.4, title = 'FRACAS' }: Props) {
                 transition={300}
             />
             <SafeAreaView edges={['top']} style={styles.content}>
+                <View style={[styles.badge, { width: badge, height: badge, borderRadius: badge / 2 }]}>
+                    <Image
+                        source={require('../../../../assets/images/logo.png')}
+                        style={{ width: badge * 0.64, height: badge * 0.64 }}
+                        contentFit="contain"
+                    />
+                </View>
                 <Text style={styles.title}>{title}</Text>
             </SafeAreaView>
         </View>
@@ -108,6 +116,12 @@ const createStyles = (C: AuthPalette) =>
             alignItems: 'center',
             justifyContent: 'center',
             paddingHorizontal: 24,
+        },
+        badge: {
+            backgroundColor: '#ffffff',
+            alignItems: 'center',
+            justifyContent: 'center',
+            marginBottom: 10,
         },
         title: {
             color: '#ffffff',

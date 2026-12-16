@@ -38,3 +38,13 @@ def purge_archived_flood_events() -> dict:
     purged, _ = FloodEvent.objects.filter(archived_at__lt=cutoff).delete()
     logger.info("Purged %d archived flood event(s)", purged)
     return {"purged": purged}
+
+
+@shared_task
+def expire_flood_updates() -> dict:
+    """Close map flood updates past their 24-hour window (and end their events)."""
+    from .services.updates import expire_due
+
+    closed = expire_due()
+    logger.info("Expired %d flood update(s)", closed)
+    return {"expired": closed}

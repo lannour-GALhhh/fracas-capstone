@@ -1,13 +1,18 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { affectedBarangays } from '@/features/evacuation/utils/affected'
 import { MapPin } from 'lucide-react'
-import { Map, MapControls, MapMarker, MarkerContent, useMap, type MapRef } from '@/common/ui/map'
+import { Map, MapControls, MapMarker, MarkerContent, type MapRef } from '@/common/ui/map'
 import { useAuth } from '@/features/auth/context/useAuth'
 import { toast } from 'sonner'
 import { useBarangayScope } from '@/features/auth/hooks/useBarangayScope'
 import MassEvacuationDialog from '@/features/evacuation/component/MassEvacuationDialog'
 import MassEvacuationControls from './MassEvacuationControls'
 import RadiusEvacuationButton from './RadiusEvacuationButton'
+import MapPlacementClick from './MapPlacementClick'
+import FloodUpdateButton from '@/features/floodupdate/FloodUpdateButton'
+import FloodUpdateLayer from '@/features/floodupdate/FloodUpdateLayer'
+import FloodUpdatePanel from '@/features/floodupdate/FloodUpdatePanel'
+import FloodUpdatesCard from '@/features/floodupdate/FloodUpdatesCard'
 import RadiusEvacuationPanel from '@/features/evacuation/component/RadiusEvacuationPanel'
 import RadiusEvacuationLayer from '@/features/evacuation/map/RadiusEvacuationLayer'
 import type { RiskFeatureCollection, SusceptibilityLevel } from '../types/api'
@@ -49,35 +54,6 @@ const centroidOf = (
     return box ? [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2] : null
 }
 
-/** While mounted, a map click reports its coordinates (crosshair cursor). */
-const MapPlacementClick = ({ onPlace }: { onPlace: (p: { lng: number; lat: number }) => void }) => {
-    const { map } = useMap()
-    useEffect(() => {
-        if (!map) return
-        const canvas = map.getCanvas()
-        // Pointer by default; the grab hand only while dragging the map.
-        const point = () => (canvas.style.cursor = 'pointer')
-        const grab = () => (canvas.style.cursor = 'grabbing')
-        point()
-        map.on('mousemove', point)
-        map.on('mousedown', grab)
-        map.on('mouseup', point)
-        map.on('dragend', point)
-        const handle = (e: { lngLat: { lng: number; lat: number } }) =>
-            onPlace({ lng: e.lngLat.lng, lat: e.lngLat.lat })
-        map.on('click', handle)
-        return () => {
-            map.off('click', handle)
-            map.off('mousemove', point)
-            map.off('mousedown', grab)
-            map.off('mouseup', point)
-            map.off('dragend', point)
-            canvas.style.cursor = ''
-        }
-    }, [map, onPlace])
-    return null
-}
-
 const GISMap = ({
     data,
     selectedId,
@@ -100,6 +76,15 @@ const GISMap = ({
     const [radiusActive, setRadiusActive] = useState(false)
     const [radiusPoint, setRadiusPoint] = useState<{ lng: number; lat: number } | null>(null)
     const [radiusM, setRadiusM] = useState(500)
+
+    const [floodActive, setFloodActive] = useState(false)
+    const [floodPoint, setFloodPoint] = useState<{ lng: number; lat: number } | null>(null)
+    const [floodM, setFloodM] = useState(300)
+
+    const endFlood = () => {
+        setFloodActive(false)
+        setFloodPoint(null)
+    }
 
     const endRadius = () => {
         setRadiusActive(false)
@@ -132,6 +117,11 @@ const GISMap = ({
         [data, radiusPoint, radiusM],
     )
 
+    const floodBarangays = useMemo(
+        () => (floodPoint ? affectedBarangays(data, floodPoint.lng, floodPoint.lat, floodM) : []),
+        [data, floodPoint, floodM],
+    )
+
     const massTargets = (data?.features ?? [])
         .filter((f) => massIds.includes(f.properties.id))
         .map((f) => ({
@@ -155,7 +145,7 @@ const GISMap = ({
             {/* Barangay search, centered above the map. */}
             <div className='absolute top-20 left-1/2 z-10 flex -translate-x-1/2 items-center gap-2'>
                 <BarangaySearch data={data} onSelect={onSelect} />
-                {isOperator && selectedId == null && !radiusActive && (
+                {isOperator && selectedId == null && !radiusActive && !floodActive && (
                     <MassEvacuationControls
                         active={massActive}
                         selectedCount={massIds.length}
@@ -167,11 +157,19 @@ const GISMap = ({
                         onCancel={endMass}
                     />
                 )}
-                {isOperator && selectedId == null && !massActive && !radiusActive && (
+                {isOperator && selectedId == null && !massActive && !radiusActive && !floodActive && (
                     <RadiusEvacuationButton
                         onClick={() => {
                             onSelect(null)
                             setRadiusActive(true)
+                        }}
+                    />
+                )}
+                {isOperator && selectedId == null && !massActive && !radiusActive && !floodActive && (
+                    <FloodUpdateButton
+                        onClick={() => {
+                            onSelect(null)
+                            setFloodActive(true)
                         }}
                     />
                 )}
@@ -188,6 +186,20 @@ const GISMap = ({
                     />
                 </div>
             )}
+            {floodActive && (
+                <div className='absolute top-32 left-1/2 z-10 -translate-x-1/2'>
+                    <FloodUpdatePanel
+                        point={floodPoint}
+                        radiusM={floodM}
+                        barangays={floodBarangays}
+                        onPointChange={setFloodPoint}
+                        onRadiusChange={setFloodM}
+                        onCancel={endFlood}
+                        onDone={endFlood}
+                    />
+                </div>
+            )}
+            {!simulating && <FloodUpdatesCard onSelect={onSelect} />}
             <MassEvacuationDialog
                 open={confirmOpen}
                 targets={massTargets}
@@ -212,7 +224,7 @@ const GISMap = ({
                             onHover={setHoveredId}
                             panelWidth={panelWidth}
                             skipInitialFit={focusCenterId != null}
-                            disabled={radiusActive}
+                            disabled={radiusActive || floodActive}
                         />
                         {massActive &&
                             massIds.map((id) => {
@@ -256,8 +268,27 @@ const GISMap = ({
                     visible={layers.underEvacuation}
                     draft={radiusActive && radiusPoint ? { ...radiusPoint, radiusM } : null}
                 />
+                {/* Reported flooding (violet), plus the circle being placed. */}
+                <FloodUpdateLayer
+                    visible={layers.flood}
+                    draft={floodActive && floodPoint ? { ...floodPoint, radiusM: floodM } : null}
+                />
                 <OwnBarangayPin data={data} />
                 {radiusActive && <MapPlacementClick onPlace={setRadiusPoint} />}
+                {floodActive && <MapPlacementClick onPlace={setFloodPoint} />}
+                {floodActive && floodPoint && (
+                    <MapMarker
+                        draggable
+                        longitude={floodPoint.lng}
+                        latitude={floodPoint.lat}
+                        onDrag={setFloodPoint}
+                        onDragEnd={setFloodPoint}
+                    >
+                        <MarkerContent>
+                            <MapPin className='size-8 fill-violet-500 text-white drop-shadow' />
+                        </MarkerContent>
+                    </MapMarker>
+                )}
                 {radiusActive && radiusPoint && (
                     <MapMarker longitude={radiusPoint.lng} latitude={radiusPoint.lat}>
                         <MarkerContent>
