@@ -79,13 +79,27 @@ const AccountActivation = () => {
     })
 
     if (link.isPending) {
-        return <AuthShell title='Checking your link…' subtitle='One moment.' />
+        return (
+            <AuthShell
+                title='Checking your link…'
+                subtitle={link.fetchStatus === 'paused' ? 'Waiting for a network connection…' : 'One moment.'}
+            >
+                {/* TEMP diagnostics for the mobile hang; remove once fixed. */}
+                <p className='break-all font-mono text-xs text-muted-foreground'>
+                    {`dbg v2 | ${link.fetchStatus} | api=${import.meta.env.VITE_API_URL} | online=${String(navigator.onLine)} | vis=${document.visibilityState} | fail=${link.failureCount} ${link.failureReason?.message ?? ''}`}
+                </p>
+            </AuthShell>
+        )
     }
     if (link.isError) {
         return (
             <AuthShell
                 title='Link unavailable'
-                subtitle='This activation link is invalid, expired, or already used. Ask an administrator to send you a new one.'
+                subtitle={
+                    link.error instanceof AxiosError && !link.error.response
+                        ? `We couldn't reach the server (${link.error.code ?? link.error.message}). Check your connection and reload.`
+                        : 'This activation link is invalid, expired, or already used. Ask an administrator to send you a new one.'
+                }
             >
                 <Button size='lg' nativeButton={false} render={<Link to='/login' />} className='w-full'>
                     Go to sign in
