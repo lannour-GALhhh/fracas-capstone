@@ -1,20 +1,19 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { AxiosError } from 'axios'
 import { toast } from 'sonner'
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/common/ui/field'
 import { Input } from '@/common/ui/input'
 import { Button } from '@/common/ui/button'
 import { useZodForm } from '@/common/hooks/useZodForm'
 import AuthShell from './components/AuthShell'
-import { completeActivation, verifyActivation } from './api/activationApi'
+import { ActivationRequestError, completeActivation, verifyActivation } from './api/activationApi'
 import { ActivationSchema } from './schemas/ActivationSchema'
 
 /** Field-level server rejections (username taken, password policy) keyed by field. */
 const fieldErrorsFrom = (err: unknown): Record<string, string[]> => {
-    if (!(err instanceof AxiosError)) return {}
-    const data = err.response?.data ?? {}
+    if (!(err instanceof ActivationRequestError)) return {}
+    const data = err.data
     return Object.fromEntries(
         ['username', 'new_password'].filter((k) => data[k]?.length).map((k) => [k, data[k]]),
     )
@@ -22,7 +21,7 @@ const fieldErrorsFrom = (err: unknown): Record<string, string[]> => {
 
 /** Banner text for failures that aren't tied to a field. */
 const humanizeError = (err: unknown): string =>
-    err instanceof AxiosError && !err.response
+    err instanceof ActivationRequestError && err.status === 0
         ? "We couldn't reach the server. Check your connection and try again."
         : 'This activation link is invalid or has expired.'
 
@@ -91,8 +90,8 @@ const AccountActivation = () => {
             <AuthShell
                 title='Link unavailable'
                 subtitle={
-                    link.error instanceof AxiosError && !link.error.response
-                        ? `We couldn't reach the server (${link.error.code ?? link.error.message}). Check your connection and reload.`
+                    link.error instanceof ActivationRequestError && link.error.status === 0
+                        ? `We couldn't reach the server (timed out or blocked). Check your connection and reload.`
                         : 'This activation link is invalid, expired, or already used. Ask an administrator to send you a new one.'
                 }
             >
