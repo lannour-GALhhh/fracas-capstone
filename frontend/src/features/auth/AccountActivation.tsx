@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { AxiosError } from 'axios'
@@ -41,6 +41,35 @@ const AccountActivation = () => {
         retry: false,
         staleTime: Infinity,
     })
+
+    // TEMP diagnostics: bypass axios to see whether the phone can reach the API at all.
+    const [probe, setProbe] = useState('probing…')
+    useEffect(() => {
+        const base = import.meta.env.VITE_API_URL
+        const run = async (label: string, url: string, init?: RequestInit) => {
+            const t0 = Date.now()
+            const ctl = new AbortController()
+            const timer = setTimeout(() => ctl.abort(), 8000)
+            try {
+                const r = await fetch(url, { ...init, signal: ctl.signal })
+                return `${label}=${r.status} ${Date.now() - t0}ms`
+            } catch (e) {
+                return `${label}=ERR ${(e as Error).name} ${Date.now() - t0}ms`
+            } finally {
+                clearTimeout(timer)
+            }
+        }
+        void (async () => {
+            const a = await run('health', `${base}/api/health/`)
+            setProbe(a + ' …')
+            const b = await run('verify', `${base}/api/auth/account-activation/verify/`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ token: 'probe' }),
+            })
+            setProbe(`${a} | ${b}`)
+        })()
+    }, [])
 
     // Prefill with the generated suggestion until the user types their own.
     const values = { ...form, username: form.username ?? link.data?.suggested_username ?? '' }
@@ -86,7 +115,7 @@ const AccountActivation = () => {
             >
                 {/* TEMP diagnostics for the mobile hang; remove once fixed. */}
                 <p className='break-all font-mono text-xs text-muted-foreground'>
-                    {`dbg v2 | ${link.fetchStatus} | api=${import.meta.env.VITE_API_URL} | online=${String(navigator.onLine)} | vis=${document.visibilityState} | fail=${link.failureCount} ${link.failureReason?.message ?? ''}`}
+                    {`dbg v2 | ${link.fetchStatus} | api=${import.meta.env.VITE_API_URL} | online=${String(navigator.onLine)} | vis=${document.visibilityState} | fail=${link.failureCount} ${link.failureReason?.message ?? ''} | probe: ${probe}`}
                 </p>
             </AuthShell>
         )
