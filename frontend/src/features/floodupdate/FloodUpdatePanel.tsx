@@ -5,6 +5,8 @@ import { Button } from '@/common/ui/button'
 import { Card } from '@/common/ui/card'
 import { Input } from '@/common/ui/input'
 import { cn } from '@/common/utils/utils'
+import ScopeCheck from '@/features/evacuation/component/ScopeCheck'
+import { useRadiusPreview } from '@/features/evacuation/hooks/useRadiusEvacuations'
 import { useCreateFloodUpdate } from './hooks'
 import { FLOOD_COLOR, MAX_FLOOD_RADIUS_M, MIN_FLOOD_RADIUS_M } from './types'
 
@@ -73,6 +75,10 @@ const FloodUpdatePanel = ({
     const [step, setStep] = useState<(typeof STEPS)[number]>(5)
     const [name, setName] = useState('')
     const valid = radiusM >= MIN_FLOOD_RADIUS_M && radiusM <= MAX_FLOOD_RADIUS_M
+    // Same server-side scope check as a point evacuation (always allowed when unrestricted).
+    const preview = useRadiusPreview(point, radiusM)
+    const scopeError = !!preview.data && !preview.data.allowed
+    const shown = preview.data?.barangays ?? barangays
 
     const move = (east: number, north: number) => point && onPointChange(nudge(point, east * step, north * step))
     const arrow = (Icon: typeof ArrowUp, label: string, east: number, north: number, className?: string) => (
@@ -184,11 +190,11 @@ const FloodUpdatePanel = ({
 
             {point && (
                 <div className='flex flex-col gap-1.5'>
-                    <span className='text-xs font-medium'>Affected barangays ({barangays.length})</span>
-                    {barangays.length ? (
+                    <span className='text-xs font-medium'>Affected barangays ({shown.length})</span>
+                    {shown.length ? (
                         <div className='flex max-h-20 flex-wrap gap-1 overflow-y-auto'>
-                            {barangays.map((b) => (
-                                <Badge key={b.id} variant='secondary'>
+                            {shown.map((b) => (
+                                <Badge key={b.id} variant={'role' in b && b.role === 'blocked' ? 'destructive' : 'secondary'}>
                                     {b.name}
                                 </Badge>
                             ))}
@@ -199,6 +205,8 @@ const FloodUpdatePanel = ({
                 </div>
             )}
 
+            <ScopeCheck preview={point ? preview.data : undefined} />
+
             <p className='text-muted-foreground text-[11px]'>
                 A pending flood event is created for review, and the circle resolves itself after 24 hours.
             </p>
@@ -206,7 +214,7 @@ const FloodUpdatePanel = ({
             <Button
                 className='cursor-pointer text-white hover:opacity-90'
                 style={{ background: FLOOD_COLOR }}
-                disabled={!point || !valid || create.isPending}
+                disabled={!point || !valid || create.isPending || scopeError}
                 onClick={() =>
                     point &&
                     create.mutate(

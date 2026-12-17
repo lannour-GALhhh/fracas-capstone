@@ -1,13 +1,12 @@
 import { useState } from 'react'
-import { AlertCircle, Crosshair, MapPin, Siren, X } from 'lucide-react'
-import { cn } from '@/common/utils/utils'
+import { Crosshair, MapPin, Siren, X } from 'lucide-react'
 import { Badge } from '@/common/ui/badge'
 import { Button } from '@/common/ui/button'
 import { Card } from '@/common/ui/card'
 import { Input } from '@/common/ui/input'
-import { useBarangayScope } from '@/features/auth/hooks/useBarangayScope'
 import { useDeclareRadiusEvacuation, useRadiusPreview } from '../hooks/useRadiusEvacuations'
 import ConfirmDeclareDialog from './ConfirmDeclareDialog'
+import ScopeCheck from './ScopeCheck'
 import { MAX_RADIUS_M, MIN_RADIUS_M } from '../types/radius'
 
 interface Props {
@@ -44,10 +43,6 @@ const RadiusEvacuationPanel = ({
     // Server verdict on this account's barangay scope (always "allowed" when unrestricted).
     const scopeError = preview.data && !preview.data.allowed ? preview.data.error : null
     const shown = preview.data?.barangays ?? barangays
-    // Only accounts limited to some barangays have an overlap budget.
-    const { scope } = useBarangayScope()
-    const overlap = scope && point ? preview.data : null
-    const overLimit = !!overlap && overlap.neighbor_share >= overlap.limit
 
     return (
         <Card className='w-80 gap-3 p-4 shadow-lg'>
@@ -124,43 +119,7 @@ const RadiusEvacuationPanel = ({
                 </div>
             )}
 
-            {overlap && (
-                <div
-                    className={cn('flex flex-col gap-1.5', !overLimit && 'opacity-70')}
-                    role='progressbar'
-                    aria-label='Evacuation Overlap'
-                    aria-valuemin={0}
-                    aria-valuemax={Math.round(overlap.limit * 100)}
-                    aria-valuenow={Math.round(overlap.neighbor_share * 100)}
-                >
-                    <div
-                        className={cn(
-                            'flex items-center justify-between text-xs font-medium',
-                            overLimit ? 'text-destructive' : 'text-muted-foreground',
-                        )}
-                    >
-                        <span>Evacuation Overlap</span>
-                        <span className='tabular-nums'>
-                            {Math.round(overlap.neighbor_share * 100)}% / {Math.round(overlap.limit * 100)}%
-                        </span>
-                    </div>
-                    <div className='bg-muted h-2 w-full overflow-hidden rounded-full'>
-                        <div
-                            className={cn(
-                                'h-full rounded-full transition-[width]',
-                                overLimit ? 'bg-destructive' : 'bg-muted-foreground/50',
-                            )}
-                            style={{ width: `${Math.min(overlap.neighbor_share / overlap.limit, 1) * 100}%` }}
-                        />
-                    </div>
-                </div>
-            )}
-            {scopeError && (
-                <p role='alert' className='text-destructive flex items-start gap-1.5 text-xs'>
-                    <AlertCircle className='mt-0.5 size-3.5 shrink-0' />
-                    {scopeError}
-                </p>
-            )}
+            <ScopeCheck preview={point ? preview.data : undefined} />
 
             <Button
                 variant='destructive'
