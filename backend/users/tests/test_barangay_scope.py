@@ -217,3 +217,12 @@ class RadiusNeighborRuleTests(APITestCase):
         data = self._post(121.99, 5000).data
         self.assertFalse(data["allowed"], data)
         self.assertIn("Most of the evacuation radius", data["error"])
+
+    def test_flood_update_circle_must_stay_in_scope(self):
+        url = reverse("flood-updates")
+        ok = self.client.post(url, {"lat": 7.05, "lng": 122.05, "radius_m": 500}, format="json")
+        self.assertEqual(ok.status_code, 201, ok.data)
+        # Centre is inside the assigned barangay, but the circle mostly isn't.
+        resp = self.client.post(url, {"lat": 7.05, "lng": 122.09, "radius_m": 10000}, format="json")
+        self.assertEqual(resp.status_code, 400)
+        self.assertEqual(resp.data["code"], "radius_out_of_scope")

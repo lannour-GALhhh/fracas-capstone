@@ -18,6 +18,7 @@ from rest_framework.permissions import SAFE_METHODS
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from evacuation.services.radius import build_circle, check_scope
 from poi.views import is_operator_user
 from users.permissions import IsAdmin, IsOperator, assert_barangay_access, scope_queryset
 
@@ -482,6 +483,15 @@ class FloodUpdatesView(APIView):
         if origin is None:
             raise ValidationError({"detail": "That point isn't inside any Zamboanga City barangay."})
         assert_barangay_access(request.user, origin.id)
+        # Same rule as a point evacuation: a scoped operator's circle must stay mostly
+        # inside their barangays, with only limited spill into bordering ones.
+        _, area = build_circle(d["lat"], d["lng"], d["radius_m"])
+        check = check_scope(area, request.user.barangay_scope())
+        if not check["allowed"]:
+            return Response(
+                {"detail": check["error"], "code": "radius_out_of_scope", **check},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         report = d.get("report")
         if report is not None:
             assert_barangay_access(request.user, report.barangay_id)
